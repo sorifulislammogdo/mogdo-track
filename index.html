@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="bn">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover" />
   <meta name="theme-color" content="#0d1322" />
-  <meta name="description" content="Mogdo Track (মুক্ত ট্র্যাক) — a free browser driving sandbox built with Three.js. City circuit, country track and free roam, no install needed." />
+  <meta name="description" content="Mogdo Track (মুক্ত ট্র্যাক) — a free browser driving and bus-route sandbox built with Three.js. City circuit, country track, free roam and stop-to-stop bus mode. No install needed." />
   <meta property="og:title" content="Mogdo Track · মুক্ত ট্র্যাক" />
-  <meta property="og:description" content="Browser driving sandbox by Soriful Islam Mogdo / Mogdo Studio. City circuit, country track and free roam." />
+  <meta property="og:description" content="Browser driving and bus-route sandbox by Soriful Islam Mogdo / Mogdo Studio. City circuit, country track, free roam and stop-to-stop bus mode." />
   <meta property="og:type" content="website" />
   <title>Mogdo Track · মুক্ত ট্র্যাক — Browser Driving Sandbox</title>
   <link rel="stylesheet" href="style.css" />
@@ -23,6 +23,18 @@
 <body>
   <canvas id="canvas"></canvas>
 
+  <!-- Boot / loading / error overlay. Visible from the first paint, hidden by main.js. -->
+  <div id="boot" class="boot" role="status" aria-live="polite">
+    <div class="boot__card">
+      <p class="boot__brand">Mogdo<span>Track</span> <span lang="bn">মুক্ত ট্র্যাক</span></p>
+      <div class="boot__spinner" aria-hidden="true"></div>
+      <h2 id="boot-title">Mogdo Track লোড হচ্ছে…</h2>
+      <p id="boot-msg">Loading Three.js and the game… / Three.js ও গেম লোড হচ্ছে…</p>
+      <p id="boot-detail" class="boot__detail" hidden></p>
+      <button id="boot-retry" type="button" class="btn btn--primary" hidden>আবার চেষ্টা করুন / Retry</button>
+    </div>
+  </div>
+
   <!-- UI layer: everything outside the canvas lives here -->
   <div id="ui" class="ui" aria-live="polite">
     <!-- Telemetry -->
@@ -34,36 +46,82 @@
       </div>
       <div class="hud__gauge"><div id="hud-gauge-fill" class="hud__gauge-fill"></div></div>
       <dl class="hud__stats">
-        <div><dt id="hud-lap-label">Lap</dt><dd id="hud-lap">0</dd></div>
-        <div><dt id="hud-time-label">Time</dt><dd id="hud-time">--:--.--</dd></div>
-        <div><dt id="hud-best-label">Best</dt><dd id="hud-best">--:--.--</dd></div>
-        <div><dt id="hud-valid-label">Status</dt><dd id="hud-valid">OK</dd></div>
+        <div><dt id="hud-lap-label">ল্যাপ</dt><dd id="hud-lap">0</dd></div>
+        <div><dt id="hud-time-label">সময়</dt><dd id="hud-time">--:--.--</dd></div>
+        <div><dt id="hud-best-label">সেরা</dt><dd id="hud-best">--:--.--</dd></div>
+        <div><dt id="hud-valid-label">অবস্থা</dt><dd id="hud-valid">ঠিক</dd></div>
       </dl>
+
+      <!-- Bus route block (stop-to-stop mode) -->
+      <div id="hud-route" class="hud__route" hidden>
+        <div class="hud__route-head">
+          <span id="hud-nextstop-label" class="hud__route-label">পরের স্টপ</span>
+          <b id="hud-stop-name">—</b>
+          <span id="hud-stop-dist" class="hud__route-dist"></span>
+          <span id="hud-arrow" class="hud__arrow" aria-hidden="true">↑</span>
+        </div>
+        <dl class="hud__stats">
+          <div><dt id="hud-passengers-label">যাত্রী</dt><dd id="hud-passengers">0/30</dd></div>
+          <div><dt id="hud-fare-label">ভাড়া</dt><dd id="hud-fare">৳0</dd></div>
+          <div><dt id="hud-damage-label">ক্ষতি</dt><dd id="hud-damage">0%</dd></div>
+          <div><dt id="hud-stops-label">স্টপ</dt><dd id="hud-stops">0/6</dd></div>
+        </dl>
+      </div>
+
       <div id="hud-chips" class="chips"></div>
+      <div class="hud__actions">
+        <button id="perf-toggle" type="button" class="hud__btn" data-i18n="hud.fpsButton">এফপিএস</button>
+        <button id="settings-toggle" type="button" class="hud__btn" data-i18n-aria="help.settings" aria-label="Settings">⚙</button>
+      </div>
     </section>
 
     <!-- Controls legend -->
     <section id="help" class="panel help" hidden>
-      <h2>Mogdo Track · Controls</h2>
+      <h2 data-i18n="help.title">Mogdo Track · নিয়ন্ত্রণ</h2>
       <ul>
-        <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>Drive</span></li>
-        <li><kbd>Space</kbd><span>Handbrake</span></li>
-        <li><kbd>C</kbd><span>Camera: chase / hood / orbit</span></li>
-        <li><kbd>P</kbd><span>Autopilot</span></li>
-        <li><kbd>O</kbd><span>AI opponents</span></li>
-        <li><kbd>G</kbd><span>Best-lap ghost</span></li>
-        <li><kbd>M</kbd> <kbd>R</kbd><span>Minimap / racing line</span></li>
-        <li><kbd>L</kbd> <kbd>N</kbd><span>Headlights / day–night</span></li>
-        <li><kbd>T</kbd> <kbd>V</kbd><span>Tuning / waypoint debug</span></li>
-        <li><kbd>F</kbd> <kbd>H</kbd><span>Performance stats / this help</span></li>
-        <li><kbd>Backspace</kbd><span>Put the car back on the road</span></li>
+        <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span data-i18n="help.drive">চালান</span></li>
+        <li><kbd>Space</kbd><span data-i18n="help.handbrake">হ্যান্ডব্রেক</span></li>
+        <li><kbd>E</kbd><span data-i18n="help.horn">হর্ন</span></li>
+        <li><kbd>C</kbd><span data-i18n="help.camera">ক্যামেরা</span></li>
+        <li><kbd>P</kbd><span data-i18n="help.autopilot">অটোপাইলট</span></li>
+        <li><kbd>O</kbd><span data-i18n="help.rivals">এআই ট্রাফিক</span></li>
+        <li><kbd>G</kbd><span data-i18n="help.ghost">সেরা ল্যাপের ঘোস্ট</span></li>
+        <li><kbd>M</kbd> <kbd>R</kbd><span data-i18n="help.minimap">মিনিম্যাপ / রেসিং লাইন</span></li>
+        <li><kbd>L</kbd> <kbd>N</kbd><span data-i18n="help.lights">হেডলাইট / লাইটিং প্রিসেট</span></li>
+        <li><kbd>T</kbd> <kbd>V</kbd><span data-i18n="help.tuning">টিউনিং / ওয়েপয়েন্ট ডিবাগ</span></li>
+        <li><kbd>F</kbd><span data-i18n="help.perf">পারফরম্যান্স + এরর লগ</span></li>
+        <li><kbd>H</kbd><span data-i18n="help.help">এই সাহায্য</span></li>
+        <li><kbd>X</kbd><span data-i18n="help.mute">সাউন্ড মিউট</span></li>
+        <li><kbd>Q</kbd><span data-i18n="help.settings">সেটিংস</span></li>
+        <li><kbd>Backspace</kbd><span data-i18n="help.reset">গাড়ি আবার রাস্তায় ফেরান</span></li>
       </ul>
+      <p class="help__touch" data-i18n="help.touch">ফোনে স্ক্রিনের স্টিয়ারিং প্যাড ও প্যাডেল ব্যবহার করুন।</p>
     </section>
 
     <!-- Minimap host -->
     <section id="minimap" class="panel minimap" hidden></section>
 
-    <!-- Lap toast -->
+    <!-- Touch controls (shown on touch devices after Start) -->
+    <div id="touch-controls" class="touch" hidden>
+      <div id="touch-steer" class="touch__steer" aria-hidden="true">
+        <div class="touch__steer-ring"></div>
+        <div id="touch-stick" class="touch__stick"></div>
+      </div>
+      <div class="touch__actions">
+        <div class="touch__row">
+          <button type="button" class="touch__btn touch__btn--small" data-action="camera" data-i18n="touch.camera">ক্যামেরা</button>
+          <button type="button" class="touch__btn touch__btn--horn" data-action="horn" data-i18n="touch.horn">হর্ন</button>
+        </div>
+        <div class="touch__row">
+          <button type="button" class="touch__btn touch__btn--handbrake" data-virtual="Space" data-i18n="touch.handbrake">হ্যান্ডব্রেক</button>
+          <button type="button" class="touch__btn touch__btn--brake" data-virtual="ArrowDown" data-i18n="touch.brake">ব্রেক</button>
+          <button type="button" class="touch__btn touch__btn--reverse" data-virtual="ArrowDown" data-i18n="touch.reverse">রিভার্স</button>
+          <button type="button" class="touch__btn touch__btn--gas" data-virtual="ArrowUp" data-i18n="touch.gas">গ্যাস</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lap / route toast -->
     <div id="toast" class="toast" hidden></div>
 
     <!-- Start screen / car select -->
@@ -74,14 +132,17 @@
           <div class="start__brand">
             <h1>Mogdo<span>Track</span></h1>
             <p lang="bn" class="start__brand-bn">মুক্ত ট্র্যাক</p>
-            <p>A free browser driving sandbox by Soriful Islam Mogdo / Mogdo Studio, built with Three.js and the Kenney asset kits.</p>
+            <p data-i18n="start.tagline">ব্রাউজারেই খেলুন — ফ্রি ড্রাইভিং স্যান্ডবক্স।</p>
           </div>
-          <ul class="start__badges">
-            <li>Three.js r165</li>
-            <li>No build step</li>
-            <li>CC0 assets</li>
-            <li>MIT License</li>
-          </ul>
+          <div class="start__head-side">
+            <ul class="start__badges">
+              <li>Three.js r165</li>
+              <li>No build step</li>
+              <li>CC0 assets</li>
+              <li>MIT License</li>
+            </ul>
+            <button type="button" id="start-lang-toggle" class="btn btn--lang">English</button>
+          </div>
         </header>
 
         <div class="start__body">
@@ -99,7 +160,21 @@
           <!-- Choices -->
           <div class="choices">
             <section class="choices__section">
-              <h3 class="choices__title">Game mode</h3>
+              <h3 class="choices__title" data-i18n="start.playTitle">খেলার ধরন</h3>
+              <div class="playmodes" role="radiogroup" aria-label="Play style">
+                <button type="button" class="playmode" role="radio" data-playmode="free" aria-checked="true">
+                  <strong data-i18n="start.playFree">ফ্রি ড্রাইভ</strong>
+                  <span data-i18n="start.playFreeDesc">ঘুরুন, ল্যাপ দিন বা রেস করুন</span>
+                </button>
+                <button type="button" class="playmode" role="radio" data-playmode="route" aria-checked="false">
+                  <strong data-i18n="start.playRoute">স্টপ-টু-স্টপ বাস</strong>
+                  <span data-i18n="start.playRouteDesc">যাত্রী তুলুন, ভাড়া (৳) আয় করুন</span>
+                </button>
+              </div>
+            </section>
+
+            <section class="choices__section">
+              <h3 class="choices__title" data-i18n="start.modeTitle">গেম মোড</h3>
               <div class="modes" role="radiogroup" aria-label="Game mode">
                 <button type="button" class="mode" role="radio" data-scenario="city" aria-checked="true">
                   <svg class="mode__icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -107,45 +182,119 @@
                     <rect x="9.5" y="4" width="5" height="17" rx="1" />
                     <rect x="16" y="11" width="5" height="10" rx="1" />
                   </svg>
-                  <strong>City Circuit</strong>
-                  <span>Street race through a generated downtown</span>
+                  <strong data-i18n="start.modeCity">সিটি সার্কিট</strong>
+                  <span data-i18n="start.modeCityDesc">শহরের রাস্তায় সার্কিট রেস</span>
                 </button>
                 <button type="button" class="mode" role="radio" data-scenario="country" aria-checked="false">
                   <svg class="mode__icon" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M3 20c4-1 5-9 9-9s5 8 9 9z" />
                     <circle cx="18" cy="6" r="2.5" />
                   </svg>
-                  <strong>Country Track</strong>
-                  <span>Open circuit with woods and rolling hills</span>
+                  <strong data-i18n="start.modeCountry">কান্ট্রি ট্র্যাক</strong>
+                  <span data-i18n="start.modeCountryDesc">গাছপালা আর পাহাড়ে ঘেরা ট্র্যাক</span>
                 </button>
                 <button type="button" class="mode" role="radio" data-scenario="freeroam" aria-checked="false">
                   <svg class="mode__icon" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M4 4h16v16H4z" opacity=".35" />
                     <path d="M4 10h16M4 15h16M10 4v16M15 4v16" />
                   </svg>
-                  <strong>Free Roam</strong>
-                  <span>No track, no timer — just drive the city</span>
+                  <strong data-i18n="start.modeFreeroam">ফ্রি রোড</strong>
+                  <span data-i18n="start.modeFreeroamDesc">ট্র্যাক নেই, টাইমার নেই — শহরে ঘুরুন</span>
                 </button>
               </div>
             </section>
 
             <section class="choices__section choices__section--grow">
-              <h3 class="choices__title">Vehicle <span id="car-count" class="choices__count"></span></h3>
+              <h3 class="choices__title"><span data-i18n="start.vehicleTitle">গাড়ি</span> <span id="car-count" class="choices__count"></span></h3>
               <div id="car-grid" class="car-grid" role="radiogroup" aria-label="Vehicle"></div>
             </section>
           </div>
         </div>
 
         <footer class="start__foot">
-          <p id="start-status" class="start__status">Press Enter or hit Start to load the track.</p>
+          <div class="start__status-wrap">
+            <p id="start-status" class="start__status">Enter চাপুন বা শুরু করুন চাপুন।</p>
+            <p id="start-records" class="start__records" hidden></p>
+            <p id="start-error" class="start__error" role="alert" hidden></p>
+          </div>
           <button id="start-button" type="button" class="btn btn--primary">
-            Start <span aria-hidden="true">→</span>
+            <span id="start-button-label" data-i18n="start.start">শুরু করুন</span> <span aria-hidden="true">→</span>
           </button>
         </footer>
       </div>
     </section>
   </div>
 
+  <!-- Boot / CDN failure guard: runs before the module so it can report import failures. -->
+  <script>
+    (function () {
+      var boot = document.getElementById('boot');
+      var title = document.getElementById('boot-title');
+      var msg = document.getElementById('boot-msg');
+      var detail = document.getElementById('boot-detail');
+      var retry = document.getElementById('boot-retry');
+      var spinner = boot.querySelector('.boot__spinner');
+
+      window.MogdoBoot = {
+        status: function (text) { if (msg) msg.textContent = text; },
+        ready: function () {
+          window.__mogdoReady = true;
+          if (boot) boot.hidden = true;
+        },
+        fail: function (headline, text, extra) {
+          if (window.__mogdoFailed) return;
+          window.__mogdoFailed = true;
+          if (!boot) return;
+          boot.hidden = false;
+          boot.classList.add('is-error');
+          if (spinner) spinner.hidden = true;
+          if (title) title.textContent = headline || 'Failed to start Mogdo Track';
+          if (msg) msg.textContent = text || 'Unknown error';
+          if (detail) { detail.hidden = !extra; detail.textContent = extra || ''; }
+          if (retry) retry.hidden = false;
+        },
+      };
+      if (retry) retry.addEventListener('click', function () { window.location.reload(); });
+
+      window.addEventListener('error', function (event) {
+        if (window.__mogdoReady || window.__mogdoFailed) return;
+        var src = (event.filename || '') + ' ' + (event.message || '');
+        if (/jsdelivr|three|import|module|fetch/i.test(src)) {
+          window.MogdoBoot.fail(
+            'Three.js / Mogdo Track could not load',
+            'মডিউল লোড হয়নি — Three.js CDN (cdn.jsdelivr.net) থেকে আসতে পারেনি। ইন্টারনেট দেখুন, তারপর আবার চেষ্টা করুন। / The module failed to load from the Three.js CDN. Check your connection and retry.',
+            event.message || src
+          );
+        }
+      }, true);
+
+      window.addEventListener('unhandledrejection', function (event) {
+        if (window.__mogdoReady || window.__mogdoFailed) return;
+        var reason = event.reason && (event.reason.message || event.reason) || 'Unknown error';
+        window.MogdoBoot.fail(
+          'Failed to start Mogdo Track',
+          'শুরু করতে সমস্যা হয়েছে। আবার চেষ্টা করুন। / Could not start the game. Please retry.',
+          String(reason)
+        );
+      });
+
+      // If the CDN is blocked or the import map is unsupported, nothing else reports it.
+      setTimeout(function () {
+        if (window.__mogdoReady || window.__mogdoFailed) return;
+        window.MogdoBoot.fail(
+          'Still loading — Three.js CDN may be blocked',
+          'Three.js এখনো লোড হয়নি। ইন্টারনেট বা CDN ব্লক দেখুন, তারপর আবার চেষ্টা করুন। / Three.js has not loaded yet. Check your connection or CDN block, then retry.',
+          'cdn.jsdelivr.net/npm/three@0.165.0'
+        );
+      }, 12000);
+    })();
+  </script>
+  <script nomodule>
+    window.MogdoBoot && window.MogdoBoot.fail(
+      'This browser has no ES module support',
+      'এই ব্রাউজারে ES মডিউল চলে না। Chrome, Firefox বা Safari-র নতুন সংস্করণ ব্যবহার করুন। / This browser does not support ES modules. Use a recent Chrome, Firefox or Safari.'
+    );
+  </script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

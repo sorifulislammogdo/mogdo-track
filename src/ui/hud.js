@@ -1,12 +1,20 @@
+import { t } from '../config/i18n.js';
+
 /**
  * Telemetry panel.
  *
- * The old HUD rebuilt a ~300 character template string into `textContent` on *every*
- * rendered frame — 20 interpolations, a full layout and a style recalc per frame, for
- * values that change a few times a second. This writes into prepared nodes, only when
- * a value actually changed, and at 12 Hz.
+ * Values are written into prepared nodes, only when something actually changed, and
+ * at 12 Hz. All labels come from `i18n.js`, so switching language updates the HUD,
+ * the chips and the route block without rebuilding the DOM.
  */
 const UPDATE_HZ = 12;
+
+const PRESET_CHIP_KEY = {
+  day: 'chip.presetDay',
+  evening: 'chip.presetEvening',
+  night: 'chip.presetNight',
+  loadshedding: 'chip.presetLoad',
+};
 
 export function createHud(root) {
   const el = {
@@ -23,50 +31,100 @@ export function createHud(root) {
       best: root.querySelector('#hud-best-label'),
       valid: root.querySelector('#hud-valid-label'),
     },
+    route: root.querySelector('#hud-route'),
+    routeLabels: {
+      next: root.querySelector('#hud-nextstop-label'),
+      passengers: root.querySelector('#hud-passengers-label'),
+      fare: root.querySelector('#hud-fare-label'),
+      damage: root.querySelector('#hud-damage-label'),
+      stops: root.querySelector('#hud-stops-label'),
+    },
+    stopName: root.querySelector('#hud-stop-name'),
+    stopDist: root.querySelector('#hud-stop-dist'),
+    arrow: root.querySelector('#hud-arrow'),
+    passengers: root.querySelector('#hud-passengers'),
+    fare: root.querySelector('#hud-fare'),
+    damage: root.querySelector('#hud-damage'),
+    stops: root.querySelector('#hud-stops'),
   };
 
   const chipDefs = [
-    ['cam', 'CAM'],
-    ['auto', 'AUTO P'],
-    ['rivals', 'AI O'],
-    ['ghost', 'GHOST G'],
-    ['map', 'MAP M'],
-    ['line', 'LINE R'],
-    ['lights', 'LIGHTS L'],
-    ['weather', 'NIGHT N'],
-    ['sound', 'SOUND'],
-    ['tune', 'TUNE T'],
+    ['cam', 'chip.cam'],
+    ['auto', 'chip.auto'],
+    ['rivals', 'chip.rivals'],
+    ['ghost', 'chip.ghost'],
+    ['map', 'chip.map'],
+    ['line', 'chip.line'],
+    ['lights', 'chip.lightsOn'],
+    ['weather', 'chip.presetNight'],
+    ['sound', 'chip.soundOn'],
+    ['tune', 'chip.tune'],
+    ['lowEnd', 'chip.lowEnd'],
   ];
 
   const chips = new Map();
-  for (const [key, label] of chipDefs) {
+  for (const [key, labelKey] of chipDefs) {
     const chip = document.createElement('span');
     chip.className = 'chip';
-    chip.textContent = label;
+    chip.textContent = t(labelKey);
     el.chips.appendChild(chip);
-    chips.set(key, { node: chip, label, on: null, text: label });
+    chips.set(key, { node: chip, labelKey, on: null, text: t(labelKey), removed: false });
   }
 
+  let mode = 'lap';
   const last = {};
   let timer = 0;
 
   function writeText(node, key, value) {
-    if (last[key] === value) return;
+    if (!node || last[key] === value) return;
     last[key] = value;
     node.textContent = value;
   }
 
-  function setChip(key, on, label) {
+  function setChip(key, on, text) {
     const chip = chips.get(key);
-    if (!chip) return;
-    const text = label ?? chip.label;
-    if (chip.text !== text) {
-      chip.text = text;
-      chip.node.textContent = text;
+    if (!chip || chip.removed) return;
+    const label = text ?? t(chip.labelKey);
+    if (chip.text !== label) {
+      chip.text = label;
+      chip.node.textContent = label;
     }
     if (chip.on === on) return;
     chip.on = on;
     chip.node.classList.toggle('is-on', !!on);
+  }
+
+  function applyModeLabels() {
+    if (mode === 'free') {
+      writeText(el.labels.lap, 'lbl-lap', t('hud.distance'));
+      writeText(el.labels.time, 'lbl-time', t('hud.elapsed'));
+      writeText(el.labels.best, 'lbl-best', t('hud.top'));
+      writeText(el.labels.valid, 'lbl-valid', t('hud.mode'));
+    } else if (mode === 'route') {
+      writeText(el.labels.lap, 'lbl-lap', t('hud.stops'));
+      writeText(el.labels.time, 'lbl-time', t('hud.time'));
+      writeText(el.labels.best, 'lbl-best', t('hud.best'));
+      writeText(el.labels.valid, 'lbl-valid', t('hud.status'));
+    } else {
+      writeText(el.labels.lap, 'lbl-lap', t('hud.lap'));
+      writeText(el.labels.time, 'lbl-time', t('hud.time'));
+      writeText(el.labels.best, 'lbl-best', t('hud.best'));
+      writeText(el.labels.valid, 'lbl-valid', t('hud.status'));
+    }
+    if (el.route) el.route.hidden = mode !== 'route';
+    if (mode === 'route') {
+      writeText(el.routeLabels.next, 'rl-next', t('hud.nextStop'));
+      writeText(el.routeLabels.passengers, 'rl-pass', t('hud.passengers'));
+      writeText(el.routeLabels.fare, 'rl-fare', t('hud.fare'));
+      writeText(el.routeLabels.damage, 'rl-damage', t('hud.damage'));
+      writeText(el.routeLabels.stops, 'rl-stops', t('hud.stops'));
+    }
+    // Chip labels are re-evaluated on the next update tick (chip.text differs).
+  }
+
+  function refreshLanguage() {
+    for (const chip of chips.values()) chip.text = '';
+    applyModeLabels();
   }
 
   function update(frameDt, state) {
@@ -87,7 +145,7 @@ export function createHud(root) {
     writeText(el.lap, 'lap', String(state.lap));
     writeText(el.time, 'time', state.time);
     writeText(el.best, 'best', state.best);
-    const validText = state.validText ?? (state.valid ? 'OK' : 'CUT');
+    const validText = state.validText ?? (state.valid ? t('hud.ok') : t('hud.cut'));
     writeText(el.valid, 'valid', validText);
     if (last.validClass !== state.valid) {
       last.validClass = state.valid;
@@ -95,20 +153,49 @@ export function createHud(root) {
       el.valid.classList.toggle('is-good', !!state.valid);
     }
 
-    setChip('cam', true, state.cameraMode);
+    setChip('cam', true, t(`cam.${state.cameraMode ?? 'chase'}`));
     setChip('auto', state.autopilot);
     setChip('rivals', state.rivals);
-    setChip('ghost', state.ghost, state.ghostReady ? 'GHOST G' : 'GHOST —');
+    setChip('ghost', state.ghost, t(state.ghostReady ? 'chip.ghost' : 'chip.ghostOff'));
     setChip('map', state.minimap);
     setChip('line', state.racingLine);
-    setChip('lights', state.lights);
-    setChip('weather', state.dark);
-    setChip('sound', state.sound);
+    setChip('lights', state.lights, t(state.lights ? 'chip.lightsOn' : 'chip.lightsOff'));
+    setChip('weather', state.preset !== 'day', t(PRESET_CHIP_KEY[state.preset] ?? 'chip.presetNight'));
+    setChip('sound', state.sound, t(state.sound ? 'chip.soundOn' : 'chip.soundOff'));
     setChip('tune', state.tuning);
+    setChip('lowEnd', !!state.lowEnd);
+
+    if (mode === 'route' && state.route) {
+      const r = state.route;
+      writeText(el.stopName, 'r-stop', r.stopName ?? '—');
+      writeText(el.stopDist, 'r-dist', Number.isFinite(r.distance) ? `${Math.max(0, Math.round(r.distance))} m` : '');
+      writeText(el.passengers, 'r-pass', `${r.passengers}/${r.capacity}`);
+      writeText(el.fare, 'r-fare', `৳${r.fare}`);
+      writeText(el.damage, 'r-damage', `${r.damage}%`);
+      if (last.rDamage !== r.damage) {
+        last.rDamage = r.damage;
+        el.damage.classList.toggle('is-bad', r.damage >= 50);
+      }
+      writeText(el.stops, 'r-stops', `${r.served}/${r.total}`);
+      if (el.arrow && Number.isFinite(r.arrowRad)) {
+        const deg = (r.arrowRad * 180) / Math.PI;
+        const value = `rotate(${deg.toFixed(1)}deg)`;
+        if (last.arrow !== value) {
+          last.arrow = value;
+          el.arrow.style.transform = value;
+        }
+      }
+    }
   }
 
   return {
     update,
+    refreshLanguage,
+    /** 'lap' | 'free' | 'route' */
+    setMode(next) {
+      mode = next;
+      applyModeLabels();
+    },
     /** Free roam shows distance and top speed where the lap stats would be. */
     setLabels(labels) {
       for (const [slot, text] of Object.entries(labels)) {
@@ -117,62 +204,113 @@ export function createHud(root) {
     },
     /** Hides chips that make no sense in the current mode. */
     hideChips(keys) {
-      for (const key of keys) chips.get(key)?.node.remove();
+      for (const key of keys) {
+        const chip = chips.get(key);
+        if (!chip) continue;
+        chip.removed = true;
+        chip.node.remove();
+      }
     },
     show() { root.hidden = false; },
     hide() { root.hidden = true; },
   };
 }
 
-/** Transient lap messages. */
+/** Transient messages (lap results, route hints, records). */
 export function createToast(node) {
   let hideTimer = 0;
+  let afterTimer = 0;
 
   function show(message, variant = '', duration = 2600) {
     clearTimeout(hideTimer);
+    clearTimeout(afterTimer);
     node.textContent = message;
     node.className = `toast is-visible${variant ? ` is-${variant}` : ''}`;
     node.hidden = false;
     hideTimer = setTimeout(() => {
       node.classList.remove('is-visible');
-      hideTimer = setTimeout(() => { node.hidden = true; }, 240);
+      afterTimer = setTimeout(() => { node.hidden = true; }, 240);
     }, duration);
   }
 
   return { show };
 }
 
-/** `F` toggles a small renderer.info readout — useful to verify the draw-call budget. */
+/**
+ * Lightweight FPS + runtime console error overlay (key `F` or the HUD `FPS` button).
+ *
+ * It shows FPS, frame time, draw calls, triangles, geometries/textures and the last
+ * console errors / uncaught exceptions, so a problem on a phone can be read on screen.
+ */
 export function createPerfOverlay(renderer, loopStats) {
   const node = document.createElement('div');
   node.className = 'panel perf';
   node.hidden = true;
   document.body.appendChild(node);
 
+  const errors = [];
   let visible = false;
   let timer = 0;
+
+  function logError(text) {
+    const stamp = new Date().toLocaleTimeString();
+    errors.push(`[${stamp}] ${String(text).slice(0, 180)}`);
+    while (errors.length > 8) errors.shift();
+  }
+
+  const originalError = console.error.bind(console);
+  console.error = (...args) => {
+    logError(args.map((a) => (a && a.message ? a.message : String(a))).join(' '));
+    originalError(...args);
+  };
+  window.addEventListener('error', (event) => {
+    logError(event.message || `${event.filename}:${event.lineno}`);
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason;
+    logError(reason && reason.message ? reason.message : String(reason));
+  });
+
+  function render() {
+    const info = renderer.info;
+    const lines = [
+      `${loopStats.fps.toFixed(0)} fps   ${loopStats.frameMs.toFixed(1)} ms`,
+      `draws  ${info.render.calls}`,
+      `tris   ${(info.render.triangles / 1000).toFixed(1)}k`,
+      `geom   ${info.memory.geometries}   tex ${info.memory.textures}`,
+      `steps  ${loopStats.steps}   progs ${info.programs?.length ?? 0}`,
+      `dpr    ${renderer.getPixelRatio().toFixed(2)}   errors ${errors.length}`,
+    ];
+    if (errors.length) {
+      lines.push('— errors —');
+      for (const line of errors.slice(-4)) lines.push(line);
+    }
+    node.textContent = lines.join('\n');
+  }
 
   function update(frameDt) {
     if (!visible) return;
     timer += frameDt;
     if (timer < 0.25) return;
     timer = 0;
-    const info = renderer.info;
-    node.textContent =
-      `${loopStats.fps.toFixed(0)} fps   ${loopStats.frameMs.toFixed(1)} ms\n` +
-      `draws  ${info.render.calls}\n` +
-      `tris   ${(info.render.triangles / 1000).toFixed(1)}k\n` +
-      `geom   ${info.memory.geometries}   tex ${info.memory.textures}\n` +
-      `steps  ${loopStats.steps}   progs ${info.programs?.length ?? 0}`;
+    render();
   }
 
   return {
     update,
+    logError,
     toggle() {
       visible = !visible;
       node.hidden = !visible;
+      if (visible) render();
       return visible;
     },
+    setVisible(next) {
+      visible = !!next;
+      node.hidden = !visible;
+      if (visible) render();
+    },
     isVisible: () => visible,
+    errorCount: () => errors.length,
   };
 }

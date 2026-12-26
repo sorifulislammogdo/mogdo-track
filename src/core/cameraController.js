@@ -40,11 +40,14 @@ export function createCameraController(camera, domElement, car) {
     }
   }
 
+  function cycleMode() {
+    modeIndex = (modeIndex + 1) % MODES.length;
+    applyOrbitMode(MODES[modeIndex] === 'orbit');
+    return MODES[modeIndex];
+  }
+
   function update(dt) {
-    if (wasPressed('KeyC')) {
-      modeIndex = (modeIndex + 1) % MODES.length;
-      applyOrbitMode(MODES[modeIndex] === 'orbit');
-    }
+    if (wasPressed('KeyC')) cycleMode();
 
     const mode = MODES[modeIndex];
     const speedNorm = Math.min(Math.abs(car.speed) / Math.max(car.maxSpeed, 1), 1);
@@ -112,7 +115,9 @@ export function createCameraController(camera, domElement, car) {
   return {
     controls,
     update,
+    cycleMode,
     mode: () => MODES[modeIndex],
-    modeLabel: () => MODE_LABEL[MODES[modeIndex]],
+    modeLabel: () => MODES[modeIndex],
+    modeLabelText: () => MODE_LABEL[MODES[modeIndex]],
   };
 }

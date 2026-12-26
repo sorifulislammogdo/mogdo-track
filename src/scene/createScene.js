@@ -21,84 +21,91 @@ import {
   sampleCenterline,
 } from './track.js';
 import { addWeatherEffects } from './weather.js';
+import { disposeObject3D } from '../core/disposal.js';
 
-/** Per-scenario sky, fog and light. The city is hazier and warmer than open country. */
-const ATMOSPHERE_CITY = {
+export const LIGHTING_PRESETS = ['day', 'evening', 'night', 'loadshedding'];
+
+/**
+ * Four lighting presets per scenario: day, evening, night and load-shedding.
+ * Load-shedding is a night with no street lamps, so only the vehicle headlights cut
+ * through the dark. Every preset is plain colour/intensity data — no new shaders.
+ */
+const CITY_PRESETS = {
+  day: {
+    background: 0xb8cfe6, fogColor: 0xc3d4e6, fogNear: 40, fogFar: 230,
+    hemiSky: 0xd2e2f7, hemiGround: 0x7c7f74, hemiIntensity: 0.95,
+    sunColor: 0xfff2d4, sunIntensity: 1.45, sunPos: [22, 30, 16],
+    ambientColor: 0xbac9da, ambientIntensity: 0.6, exposure: 0.95,
+    streetLights: false, materialMode: 'day', weatherDark: false,
+  },
+  evening: {
+    background: 0xe39a63, fogColor: 0xd98f6b, fogNear: 34, fogFar: 190,
+    hemiSky: 0xffc79a, hemiGround: 0x4a3d3a, hemiIntensity: 0.62,
+    sunColor: 0xff9b52, sunIntensity: 1.05, sunPos: [40, 13, 26],
+    ambientColor: 0x6a5560, ambientIntensity: 0.45, exposure: 1.02,
+    streetLights: true, materialMode: 'evening', weatherDark: true,
+  },
   // A city at night is never as dark as open country: windows, shop fronts and sky
   // glow lift the ambient floor, and without that the buildings read as black cutouts.
-  dark: {
-    background: 0x1b2238,
-    fogColor: 0x222c48,
-    fogNear: 24,
-    fogFar: 130,
-    hemiSky: 0x6d82ab,
-    hemiGround: 0x2a2620,
-    hemiIntensity: 0.72,
-    sunColor: 0xa8bcf5,
-    sunIntensity: 0.5,
-    ambientColor: 0x33405e,
-    ambientIntensity: 0.9,
-    exposure: 1.18,
+  night: {
+    background: 0x1b2238, fogColor: 0x222c48, fogNear: 24, fogFar: 130,
+    hemiSky: 0x6d82ab, hemiGround: 0x2a2620, hemiIntensity: 0.72,
+    sunColor: 0xa8bcf5, sunIntensity: 0.5, sunPos: [22, 30, 16],
+    ambientColor: 0x33405e, ambientIntensity: 0.9, exposure: 1.18,
+    streetLights: true, materialMode: 'night', weatherDark: true,
   },
-  light: {
-    background: 0xb8cfe6,
-    fogColor: 0xc3d4e6,
-    fogNear: 40,
-    fogFar: 230,
-    hemiSky: 0xd2e2f7,
-    hemiGround: 0x7c7f74,
-    hemiIntensity: 0.95,
-    sunColor: 0xfff2d4,
-    sunIntensity: 1.45,
-    ambientColor: 0xbac9da,
-    ambientIntensity: 0.6,
-    exposure: 0.95,
+  loadshedding: {
+    background: 0x0e1322, fogColor: 0x121a2e, fogNear: 18, fogFar: 110,
+    hemiSky: 0x3a4e70, hemiGround: 0x1e1a16, hemiIntensity: 0.55,
+    sunColor: 0x8aa0e0, sunIntensity: 0.35, sunPos: [22, 34, 16],
+    ambientColor: 0x28324a, ambientIntensity: 0.7, exposure: 1.12,
+    streetLights: false, materialMode: 'night', weatherDark: true,
   },
 };
 
-const ATMOSPHERE = {
-  dark: {
-    background: 0x0d1322,
-    fogColor: 0x101829,
-    fogNear: 24,
-    fogFar: 135,
-    hemiSky: 0x4f678a,
-    hemiGround: 0x12160f,
-    hemiIntensity: 0.34,
-    sunColor: 0xaec3ff,
-    sunIntensity: 0.6,
-    ambientColor: 0x1a2234,
-    ambientIntensity: 0.4,
-    exposure: 1.15,
+const COUNTRY_PRESETS = {
+  day: {
+    background: 0xa9c8e8, fogColor: 0xc0d6ec, fogNear: 48, fogFar: 280,
+    hemiSky: 0xc8dbf5, hemiGround: 0x71865c, hemiIntensity: 0.9,
+    sunColor: 0xfff3d6, sunIntensity: 1.5, sunPos: [22, 30, 16],
+    ambientColor: 0xb8c8dc, ambientIntensity: 0.55, exposure: 0.95,
+    streetLights: false, materialMode: 'day', weatherDark: false,
   },
-  light: {
-    background: 0xa9c8e8,
-    fogColor: 0xc0d6ec,
-    fogNear: 48,
-    fogFar: 280,
-    hemiSky: 0xc8dbf5,
-    hemiGround: 0x71865c,
-    hemiIntensity: 0.9,
-    sunColor: 0xfff3d6,
-    sunIntensity: 1.5,
-    ambientColor: 0xb8c8dc,
-    ambientIntensity: 0.55,
-    exposure: 0.95,
+  evening: {
+    background: 0xe0925e, fogColor: 0xd08a62, fogNear: 40, fogFar: 220,
+    hemiSky: 0xffc28f, hemiGround: 0x4a3a2c, hemiIntensity: 0.55,
+    sunColor: 0xff9446, sunIntensity: 1.05, sunPos: [46, 12, 22],
+    ambientColor: 0x5c4a48, ambientIntensity: 0.4, exposure: 1.02,
+    streetLights: true, materialMode: 'evening', weatherDark: true,
+  },
+  night: {
+    background: 0x0d1322, fogColor: 0x101829, fogNear: 24, fogFar: 135,
+    hemiSky: 0x4f678a, hemiGround: 0x12160f, hemiIntensity: 0.34,
+    sunColor: 0xaec3ff, sunIntensity: 0.6, sunPos: [22, 30, 16],
+    ambientColor: 0x1a2234, ambientIntensity: 0.4, exposure: 1.15,
+    streetLights: true, materialMode: 'night', weatherDark: true,
+  },
+  loadshedding: {
+    background: 0x070b16, fogColor: 0x0b1120, fogNear: 18, fogFar: 105,
+    hemiSky: 0x33445f, hemiGround: 0x0c0f0a, hemiIntensity: 0.24,
+    sunColor: 0x8fa6e6, sunIntensity: 0.38, sunPos: [22, 34, 16],
+    ambientColor: 0x161d2e, ambientIntensity: 0.32, exposure: 1.1,
+    streetLights: false, materialMode: 'night', weatherDark: true,
   },
 };
 
 function createBaseScene(profiles) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(profiles.dark.background);
-  scene.fog = new THREE.Fog(profiles.dark.fogColor, profiles.dark.fogNear, profiles.dark.fogFar);
+  scene.background = new THREE.Color(profiles.night.background);
+  scene.fog = new THREE.Fog(profiles.night.fogColor, profiles.night.fogNear, profiles.night.fogFar);
 
   const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.1, 400);
   camera.position.set(-18, 11, -26);
 
-  const hemi = new THREE.HemisphereLight(0x4f678a, 0x12160f, 0.34);
+  const hemi = new THREE.HemisphereLight(profiles.night.hemiSky, profiles.night.hemiGround, profiles.night.hemiIntensity);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xaec3ff, 0.6);
+  const sun = new THREE.DirectionalLight(profiles.night.sunColor, profiles.night.sunIntensity);
   sun.position.set(22, 30, 16);
   sun.castShadow = true;
   // Tight frustum + 1024 map: the 2048 map covered 110x110 units at ~19 texels/unit,
@@ -115,15 +122,16 @@ function createBaseScene(profiles) {
   scene.add(sun);
   scene.add(sun.target);
 
-  const ambient = new THREE.AmbientLight(0x1a2234, 0.4);
+  const ambient = new THREE.AmbientLight(profiles.night.ambientColor, profiles.night.ambientIntensity);
   scene.add(ambient);
 
-  let dark = true;
-  let exposure = profiles.dark.exposure;
+  let preset = 'night';
+  let exposure = profiles.night.exposure;
 
-  function setDarkMode(next) {
-    dark = !!next;
-    const p = dark ? profiles.dark : profiles.light;
+  function setPreset(name) {
+    const key = profiles[name] ? name : 'night';
+    preset = key;
+    const p = profiles[key];
     scene.background.setHex(p.background);
     scene.fog.color.setHex(p.fogColor);
     scene.fog.near = p.fogNear;
@@ -133,17 +141,21 @@ function createBaseScene(profiles) {
     hemi.intensity = p.hemiIntensity;
     sun.color.setHex(p.sunColor);
     sun.intensity = p.sunIntensity;
+    if (p.sunPos) sun.position.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]);
     ambient.color.setHex(p.ambientColor);
     ambient.intensity = p.ambientIntensity;
     exposure = p.exposure;
+    return p;
   }
 
   return {
     scene,
     camera,
     sun,
-    setDarkMode,
-    isDarkMode: () => dark,
+    hemi,
+    ambient,
+    setPreset,
+    preset: () => preset,
     exposure: () => exposure,
   };
 }
@@ -294,26 +306,31 @@ async function createFreeRoamWorld(base, materials, { carId, rivalCount }) {
  * Builds the whole world. `carId` picks the player's model; rivals come from the
  * catalog and are deliberately *different* models so you can tell them apart.
  */
-export async function createScene({ carId = 'sedan', rivalCount = 3, scenario = 'city' } = {}) {
+export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 'city' } = {}) {
   const freeRoam = scenario === 'freeroam';
   const isCity = scenario === 'city' || freeRoam;
-  const base = createBaseScene(isCity ? ATMOSPHERE_CITY : ATMOSPHERE);
+  const profiles = isCity ? CITY_PRESETS : COUNTRY_PRESETS;
+  const base = createBaseScene(profiles);
   const { scene, camera } = base;
-  const { materials, setDarkMode: setMaterialMode, dispose: disposeMaterials } = createSceneMaterials();
+  const { materials, setMode: setMaterialMode, dispose: disposeMaterials } = createSceneMaterials();
 
   if (freeRoam) {
     const world = await createFreeRoamWorld(base, materials, { carId, rivalCount });
     // Free roam opens in daylight: there is no floodlit circuit to drive by, and
     // sightseeing a city at night with a handful of lamp posts is no fun. `N` still
-    // switches.
-    let darkFree = false;
-    const setDarkEnvironment = (next) => {
-      darkFree = !!next;
-      base.setDarkMode(darkFree);
-      setMaterialMode(darkFree);
-      world.weather.setDarkMode(darkFree);
+    // cycles day -> evening -> night -> load-shedding.
+    let freePreset = 'day';
+    const setLightingPreset = (next) => {
+      const key = profiles[next] ? next : 'day';
+      freePreset = key;
+      const p = profiles[key];
+      base.setPreset(key);
+      setMaterialMode(p.materialMode);
+      world.weather.setDarkMode(p.weatherDark);
+      world.streetLights.setEnabled(p.streetLights);
+      return key;
     };
-    setDarkEnvironment(false);
+    setLightingPreset('day');
 
     // One controller object so main.js does not need to know which scenario it is in.
     const freeRoamLights = {
@@ -343,13 +360,17 @@ export async function createScene({ carId = 'sedan', rivalCount = 3, scenario = 
       obstacles: { propGroups: [] },
       waypointDebugGroup: null,
       streetLightsController: freeRoamLights,
-      setDarkEnvironment,
-      isDarkEnvironment: () => darkFree,
+      defaultLightingPreset: 'day',
+      setLightingPreset,
+      lightingPreset: () => freePreset,
+      setShadowsEnabled(enabled) { base.sun.castShadow = !!enabled; },
       exposure: base.exposure,
       updateWeather: world.weather.update,
       dispose() {
         world.weather.dispose();
+        disposeObject3D(scene);
         disposeMaterials();
+        scene.clear();
       },
     };
   }
@@ -415,15 +436,18 @@ export async function createScene({ carId = 'sedan', rivalCount = 3, scenario = 
   const obstacles = await addTrackObstacles(scene, curve, roadWidth);
   const weather = addWeatherEffects(scene, { baseZ: 10 });
 
-  let dark = true;
-  function setDarkEnvironment(next) {
-    dark = !!next;
-    base.setDarkMode(dark);
-    setMaterialMode(dark);
-    weather.setDarkMode(dark);
-    streetLights.setEnabled(dark && streetLights.isEnabled());
+  let lighting = 'night';
+  function setLightingPreset(next) {
+    const key = profiles[next] ? next : 'night';
+    lighting = key;
+    const p = profiles[key];
+    base.setPreset(key);
+    setMaterialMode(p.materialMode);
+    weather.setDarkMode(p.weatherDark);
+    streetLights.setEnabled(p.streetLights);
+    return key;
   }
-  setDarkEnvironment(true);
+  setLightingPreset('night');
 
   return {
     scene,
@@ -444,13 +468,17 @@ export async function createScene({ carId = 'sedan', rivalCount = 3, scenario = 
     obstacles,
     waypointDebugGroup,
     streetLightsController: streetLights,
-    setDarkEnvironment,
-    isDarkEnvironment: () => dark,
+    defaultLightingPreset: 'night',
+    setLightingPreset,
+    lightingPreset: () => lighting,
+    setShadowsEnabled(enabled) { base.sun.castShadow = !!enabled; },
     exposure: base.exposure,
     updateWeather: weather.update,
     dispose() {
       weather.dispose();
+      disposeObject3D(scene);
       disposeMaterials();
+      scene.clear();
     },
   };
 }

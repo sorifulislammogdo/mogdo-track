@@ -1,23 +1,34 @@
 import * as THREE from 'three';
 
 /**
- * Procedural engine / road / skid audio — no sample files needed.
+ * Procedural engine / road / skid / brake / horn audio — no sample files needed.
  *
- * Notable fixes: the AudioContext is created *lazily* on the first user gesture
- * (Chrome logs a warning and Safari refuses outright otherwise), the noise buffer is
- * shared by both noise voices instead of being generated twice, and `update` bails out
- * before touching any Web Audio parameter when the context is not running.
+ * The AudioContext is created lazily on the first user gesture (Chrome warns and
+ * Safari refuses otherwise). Mute and volume live in `mogdotrack.settings.v1` and are
+ * pushed in from the settings panel. Node count is fixed: the horn and brake effects
+ * reuse a few short-lived nodes per press and nothing is created per frame.
  */
-export function createSoundController(car) {
+export function createSoundController(car, options = {}) {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let muted = !!options.muted;
+  let volume = Number.isFinite(options.volume) ? Math.min(1, Math.max(0, options.volume)) : 0.7;
+
   if (!AudioCtx) {
-    return { update() {}, unlock() {}, isReady: () => false, setMuted() {}, isMuted: () => true };
+    return {
+      update() {}, unlock: () => Promise.resolve(), impact() {}, brakeCue() {}, horn() {}, doubleHorn() {},
+      isReady: () => false, setMuted(next) { muted = !!next; }, isMuted: () => muted,
+      setVolume(v) { volume = v; }, volume: () => volume, dispose() {},
+    };
   }
 
   let ctx = null;
   let nodes = null;
-  let muted = false;
   let collisionCooldown = 0;
+  let wasBraking = false;
+
+  function masterLevel() {
+    return muted ? 0 : 0.22 * volume;
+  }
 
   function createNoiseBuffer(audioCtx, seconds = 2) {
     const length = Math.floor(audioCtx.sampleRate * seconds);
@@ -32,7 +43,7 @@ export function createSoundController(car) {
     const noise = createNoiseBuffer(ctx);
 
     const master = ctx.createGain();
-    master.gain.value = 0.22;
+    master.gain.value = masterLevel();
     master.connect(ctx.destination);
 
     const engineA = ctx.createOscillator();
@@ -88,11 +99,14 @@ export function createSoundController(car) {
   }
 
   function update(frameDt, controlKeys) {
-    if (!ctx || ctx.state !== 'running' || muted) return;
+    if (!ctx || ctx.state !== 'running' || muted || !nodes) return;
     collisionCooldown = Math.max(0, collisionCooldown - frameDt);
 
     const throttle = controlKeys.has('ArrowUp') || controlKeys.has('KeyW');
     const braking = controlKeys.has('ArrowDown') || controlKeys.has('KeyS') || controlKeys.has('Space');
+    if (braking && !wasBraking && Math.abs(car.speed) > 2.5) brakeCue();
+    wasBraking = braking;
+
     const speedNorm = THREE.MathUtils.clamp(Math.abs(car.speed) / car.maxSpeed, 0, 1);
     const rpm = THREE.MathUtils.clamp(speedNorm * 0.85 + (throttle ? 0.28 : 0), 0, 1);
     const skidAmount = car.isSkidding
@@ -115,7 +129,7 @@ export function createSoundController(car) {
 
   /** Short noise burst for prop/wall contact. */
   function impact(strength = 1) {
-    if (!ctx || ctx.state !== 'running' || muted || collisionCooldown > 0) return;
+    if (!ctx || ctx.state !== 'running' || muted || !nodes || collisionCooldown > 0) return;
     collisionCooldown = 0.12;
     const now = ctx.currentTime;
     const gain = ctx.createGain();
@@ -131,15 +145,86 @@ export function createSoundController(car) {
     osc.stop(now + 0.24);
   }
 
+  /** One horn pulse; the two-tone bus horn is built from two detuned oscillators. */
+  function hornPulse(delay = 0, duration = 0.42, level = 0.2) {
+    if (!ctx || ctx.state !== 'running' || muted || !nodes) return;
+    const t0 = ctx.currentTime + delay;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(level, t0 + 0.02);
+    gain.gain.setValueAtTime(level, t0 + duration - 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+    gain.connect(nodes.master);
+
+    for (const [freq, type] of [[415, 'square'], [523, 'sawtooth']]) {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1800, t0);
+      osc.connect(filter);
+      filter.connect(gain);
+      osc.start(t0);
+      osc.stop(t0 + duration + 0.02);
+    }
+  }
+
+  function horn() {
+    hornPulse(0, 0.42, 0.22);
+  }
+
+  /** Double horn: two short pulses, the way bus drivers greet each other. */
+  function doubleHorn() {
+    hornPulse(0, 0.16, 0.22);
+    hornPulse(0.24, 0.16, 0.22);
+  }
+
+  /** Brake hiss/shudder when the brakes go on at speed. */
+  function brakeCue() {
+    if (!ctx || ctx.state !== 'running' || muted || !nodes) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    const length = Math.floor(ctx.sampleRate * 0.3);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (length * 0.35));
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 620;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(nodes.master);
+    src.start(now);
+    src.stop(now + 0.3);
+  }
+
   return {
     update,
     unlock,
     impact,
+    brakeCue,
+    horn,
+    doubleHorn,
     isReady: () => !!ctx && ctx.state === 'running' && !muted,
     setMuted(next) {
       muted = !!next;
-      if (nodes) nodes.master.gain.value = muted ? 0 : 0.22;
+      if (nodes) nodes.master.gain.setTargetAtTime(masterLevel(), ctx.currentTime, 0.02);
     },
     isMuted: () => muted,
+    setVolume(next) {
+      volume = Math.min(1, Math.max(0, Number(next) || 0));
+      if (nodes) nodes.master.gain.setTargetAtTime(masterLevel(), ctx.currentTime, 0.02);
+    },
+    volume: () => volume,
+    dispose() {
+      try { ctx?.close(); } catch { /* ignore */ }
+      ctx = null;
+      nodes = null;
+    },
   };
 }

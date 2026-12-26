@@ -1,5 +1,5 @@
 import { endFrame, pressedKeys, wasPressed } from './input.js';
-import { RIVAL_CARS } from './config/carCatalog.js';
+import { RIVAL_CARS, seatCountFor } from './config/carCatalog.js';
 import { TILE } from './config/cityCatalog.js';
 import { createAIRivalsController } from './core/aiRivalsController.js';
 import { createAutopilotController } from './core/autopilotController.js';
@@ -9,13 +9,22 @@ import { createGameLoop } from './core/gameLoop.js';
 import { createGhostReplayController } from './core/ghostReplayController.js';
 import { createLapController, formatLapTime } from './core/lapController.js';
 import { createMinimapController } from './core/minimapController.js';
-import { attachResizeHandler, createRenderer } from './core/renderer.js';
+import { attachResizeHandler, createRenderer, setPixelRatioCap, LOW_END_DPR_CAP } from './core/renderer.js';
 import { createSoundController } from './core/soundController.js';
 import { createTuningPanel } from './core/tuningPanel.js';
 import { createWaypointDebugController } from './core/waypointDebugController.js';
-import { createScene } from './scene/createScene.js';
+import { createRouteController } from './core/routeController.js';
+import { clearModelCache } from './core/assetLoader.js';
+import { createSettings, isLowEndDevice, isTouchDevice } from './core/settings.js';
+import { createRecords } from './core/records.js';
+import { createScene, LIGHTING_PRESETS } from './scene/createScene.js';
+import { addRouteMarkers } from './scene/routeMarkers.js';
+import { t, setLanguage, applyI18n } from './config/i18n.js';
 import { createHud, createPerfOverlay, createToast } from './ui/hud.js';
 import { createStartOverlay } from './ui/startOverlay.js';
+import { createTouchControls } from './ui/touchControls.js';
+import { createSettingsPanel } from './ui/settingsPanel.js';
+import { createSummaryModal } from './ui/summaryModal.js';
 
 const dom = {
   canvas: document.getElementById('canvas'),
@@ -24,23 +33,48 @@ const dom = {
   minimap: document.getElementById('minimap'),
   toast: document.getElementById('toast'),
   start: document.getElementById('start'),
+  touch: document.getElementById('touch-controls'),
 };
 
 if (!dom.canvas) throw new Error('Canvas element with id "canvas" was not found.');
 
-const RIVAL_COUNT = 3;
-
 async function main() {
-  const renderer = createRenderer(dom.canvas);
-  const overlay = createStartOverlay(dom.start);
+  window.MogdoBoot?.status('ইঞ্জিন চালু হচ্ছে… / Starting the engine…');
+
+  // ── Settings, language and records (mogdotrack.* only; racetrack.* stays untouched)
+  const settings = createSettings();
+  const records = createRecords();
+  setLanguage(settings.get('language'));
+  applyI18n(document);
+
+  function qualityIsLow() {
+    const q = settings.get('quality');
+    if (q === 'low') return true;
+    if (q === 'high') return false;
+    return isLowEndDevice();
+  }
+
+  const renderer = createRenderer(dom.canvas, { dprCap: qualityIsLow() ? LOW_END_DPR_CAP : 2 });
+  const overlay = createStartOverlay(dom.start, { settings, records });
+  window.MogdoBoot?.ready();
+
+  // Settings changes can arrive while the start screen is open (language toggle).
+  let runtimeReady = false;
+  settings.subscribe((key) => {
+    if (key === 'language' || key === '*') {
+      setLanguage(settings.get('language'));
+      applyI18n(document);
+      overlay.refreshLanguage();
+    }
+    if (runtimeReady) applyRuntimeSetting(key);
+  });
 
   // The start screen is the user gesture that lets us build the AudioContext, and the
   // moment we know which model to fetch — so world building waits for it.
-  const { carId, scenario } = await overlay.waitForStart(
-    RIVAL_CARS.slice(0, RIVAL_COUNT).map((r) => r.id)
-  );
+  const { carId, scenario, playMode } = await overlay.waitForStart(RIVAL_CARS.map((r) => r.id));
 
-  const world = await createScene({ carId, rivalCount: RIVAL_COUNT, scenario });
+  window.MogdoBoot?.status('দুনিয়া তৈরি হচ্ছে… / Building the world…');
+  const world = await createScene({ carId, rivalCount: RIVAL_CARS.length, scenario });
   const { scene, camera, car, rivals } = world;
   renderer.toneMappingExposure = world.exposure();
 
@@ -48,22 +82,24 @@ async function main() {
 
   // ── Systems
   const freeRoam = !!world.freeRoam;
+  const isRoute = playMode === 'route';
 
+  const toast = createToast(dom.toast);
   const cameraController = createCameraController(camera, renderer.domElement, car);
   const autopilot = createAutopilotController(car, world.racingPath);
   const aiRivals = createAIRivalsController(rivals, world.racingPath, car);
-  // No start/finish gate in free roam, so there is nothing to time.
-  const lap = freeRoam
-    ? null
-    : createLapController(car, world.finishLine, world.centerPath, { trackWidth: world.roadWidth });
-  const ghost = freeRoam ? null : createGhostReplayController(scene, car, camera);
+  // No start/finish gate in free roam or on the bus route, so nothing to time there.
+  const lap = (!freeRoam && !isRoute)
+    ? createLapController(car, world.finishLine, world.centerPath, { trackWidth: world.roadWidth })
+    : null;
+  const ghost = lap ? createGhostReplayController(scene, car, camera) : null;
   const minimap = createMinimapController(dom.minimap, world.racingWaypoints, car, rivals, {
     cityCells: freeRoam ? world.cityCells : null,
     tile: TILE,
   });
   const waypointDebug = createWaypointDebugController(world.waypointDebugGroup);
   const tuning = createTuningPanel(car);
-  const sound = createSoundController(car);
+  const sound = createSoundController(car, { muted: settings.get('muted'), volume: settings.get('volume') });
   const collisions = createCollisionSystem(car, {
     propGroups: world.obstacles.propGroups,
     path: world.centerPath,
@@ -72,28 +108,289 @@ async function main() {
   });
 
   const hud = createHud(dom.hud);
-  const toast = createToast(dom.toast);
+  hud.setMode(isRoute ? 'route' : (freeRoam ? 'free' : 'lap'));
+  if (!lap) hud.hideChips(['ghost']);
 
+  // ── Bus route (stop-to-stop)
+  const routePath = isRoute ? (world.centerPath ?? world.racingPath) : null;
+  const route = isRoute
+    ? createRouteController({
+      path: routePath,
+      roadWidth: freeRoam ? 6.5 : world.roadWidth,
+      car,
+      capacity: seatCountFor(carId),
+      markerOffset: freeRoam ? 2.6 : world.roadWidth * 0.5 + 1.6,
+      onEvent: handleRouteEvent,
+    })
+    : null;
+  const markers = route ? addRouteMarkers(scene, route.stops) : null;
+  if (route) {
+    minimap.setStops(route.stops);
+    markers.setActive(route.activeStopIndex());
+  }
+
+  const startPose = { x: car.group.position.x, z: car.group.position.z, heading: car.heading };
+
+  // ── State
   let lightsOn = true;
-  let darkMode = world.isDarkEnvironment();
+  let preset = world.defaultLightingPreset;
   let helpVisible = true;
-
-  // Free roam telemetry: no laps, so the stat block becomes a trip computer.
   let odometer = 0;
   let topSpeedKmh = 0;
   let driveSeconds = 0;
+  let lowEnd = qualityIsLow();
+  let lastControlKeys = pressedKeys;
+  let settingsPanel = null;
 
-  if (freeRoam) {
-    hud.setLabels({ lap: 'Distance', time: 'Elapsed', best: 'Top', valid: 'Mode' });
-    hud.hideChips(['ghost']);
+  // ── Touch controls
+  const touch = createTouchControls(dom.touch, {
+    onHorn: triggerHorn,
+    onCamera: () => cameraController.cycleMode(),
+  });
+
+  // ── Summary modal
+  const summary = createSummaryModal({
+    onReplay: () => replayTrip(),
+    onMenu: () => window.location.reload(),
+  });
+
+  // ── Lighting / quality / traffic / audio side effects
+  function applyLighting(next, announce = false) {
+    const key = next === 'auto'
+      ? world.defaultLightingPreset
+      : (LIGHTING_PRESETS.includes(next) ? next : world.defaultLightingPreset);
+    preset = world.setLightingPreset(key);
+    renderer.toneMappingExposure = world.exposure();
+    lightsOn = preset !== 'day';
+    car.setLightSystemEnabled(lightsOn);
+    if (announce) toast.show(t('toast.lighting', { name: t(`lighting.${preset}`) }), '', 1800);
   }
 
-  aiRivals.setEnabled(true);
-  car.setLightSystemEnabled(lightsOn);
-  world.streetLightsController.setEnabled(lightsOn && darkMode);
+  function applyShadows(enabled) {
+    world.setShadowsEnabled(enabled);
+    if (renderer.shadowMap.enabled === enabled) return;
+    renderer.shadowMap.enabled = enabled;
+    renderer.shadowMap.needsUpdate = true;
+    // Toggling shadows changes the shader program, so materials must recompile.
+    scene.traverse((node) => {
+      if (!node.material) return;
+      const list = Array.isArray(node.material) ? node.material : [node.material];
+      for (const material of list) material.needsUpdate = true;
+    });
+  }
 
-  collisions.on('prop', ({ impact }) => sound.impact(impact * 0.4));
-  collisions.on('wall', ({ speed }) => sound.impact(speed * 0.25));
+  function effectiveTraffic() {
+    const value = settings.get('traffic');
+    if (lowEnd) return 'low';
+    if (value === 'auto') return (isTouchDevice() || isLowEndDevice()) ? 'low' : 'medium';
+    return value;
+  }
+
+  function applyTraffic() {
+    aiRivals.setDensity(effectiveTraffic());
+  }
+
+  function applyQuality(announce = false) {
+    lowEnd = qualityIsLow();
+    setPixelRatioCap(renderer, lowEnd ? LOW_END_DPR_CAP : 2);
+    applyShadows(!lowEnd);
+    applyTraffic();
+    if (announce) toast.show(t(lowEnd ? 'toast.lowEndOn' : 'toast.lowEndOff'), '', 3000);
+  }
+
+  function applyTouchControls() {
+    const mode = settings.get('touchControls');
+    const on = mode === 'on' || (mode === 'auto' && isTouchDevice());
+    touch.setEnabled(on);
+  }
+
+  function vibrate(pattern) {
+    if (!settings.get('vibration')) return;
+    if (typeof navigator.vibrate === 'function') {
+      try { navigator.vibrate(pattern); } catch { /* unsupported */ }
+    }
+  }
+
+  // ── Horn (one press = horn, two quick presses = double horn)
+  let lastHornAt = 0;
+  function triggerHorn() {
+    const now = performance.now();
+    if (now - lastHornAt < 380) sound.doubleHorn();
+    else sound.horn();
+    lastHornAt = now;
+    vibrate(20);
+  }
+
+  function toggleMute() {
+    const next = !settings.get('muted');
+    settings.set('muted', next);
+    toast.show(t(next ? 'toast.muted' : 'toast.unmuted'), '', 1500);
+  }
+
+  function applyRuntimeSetting(key) {
+    if (key === '*') {
+      setLanguage(settings.get('language'));
+      applyI18n(document);
+      overlay.refreshLanguage();
+      hud.refreshLanguage();
+      sound.setMuted(settings.get('muted'));
+      sound.setVolume(settings.get('volume'));
+      applyLighting(settings.get('lighting'));
+      applyTouchControls();
+      applyQuality(false);
+      applyTraffic();
+      settingsPanel?.refresh();
+      summary.refreshLanguage();
+      return;
+    }
+    if (key === 'language') {
+      hud.refreshLanguage();
+      settingsPanel?.refreshLanguage();
+      summary.refreshLanguage();
+      toast.show(t('toast.langSwitched'), '', 1800);
+    }
+    if (key === 'muted') sound.setMuted(settings.get('muted'));
+    if (key === 'volume') sound.setVolume(settings.get('volume'));
+    if (key === 'lighting') applyLighting(settings.get('lighting'), true);
+    if (key === 'quality') applyQuality(true);
+    if (key === 'traffic') applyTraffic();
+    if (key === 'touchControls') applyTouchControls();
+  }
+
+  // ── Collision feedback
+  function onCollision(strength) {
+    if (route) route.applyCollision(strength);
+    vibrate(30);
+  }
+  collisions.on('prop', ({ impact }) => {
+    sound.impact(impact * 0.4);
+    onCollision(Math.min(1.4, impact * 0.2 + 0.4));
+  });
+  collisions.on('wall', ({ speed }) => {
+    sound.impact(speed * 0.25);
+    onCollision(Math.min(1.4, speed * 0.08 + 0.3));
+  });
+
+  // ── Route events
+  function handleRouteEvent(event) {
+    switch (event.type) {
+      case 'board':
+        toast.show(t('toast.routeBoard', { count: event.count, fare: event.fare }), 'best', 2400);
+        vibrate(25);
+        break;
+      case 'alight':
+        toast.show(t('toast.routeAlight', { count: event.count }), '', 1800);
+        break;
+      case 'full':
+        toast.show(t('toast.routeFull'), 'invalid', 2000);
+        break;
+      case 'empty':
+        toast.show(t('toast.routeStopEmpty', { name: t(event.stop.nameKey) }), '', 1800);
+        break;
+      case 'penalty':
+        toast.show(t('toast.routePenalty', { amount: event.amount, damage: event.damage }), 'invalid', 2000);
+        vibrate([30, 40, 30]);
+        break;
+      case 'approach':
+        toast.show(t('toast.routeNext', { name: t(event.stop.nameKey), dist: Math.round(event.distance) }), '', 2200);
+        break;
+      case 'next-stop':
+        break;
+      case 'trip-end':
+        toast.show(t('toast.routeComplete'), 'best', 2200);
+        showTripSummary();
+        break;
+      default:
+        break;
+    }
+  }
+
+  function announceRecords(improved) {
+    const parts = [];
+    if (improved.bestFare) parts.push(t('toast.newRecordFare', { fare: improved.bestFare }));
+    if (improved.bestDistance) parts.push(t('toast.newRecordDistance', { km: (improved.bestDistance / 1000).toFixed(2) }));
+    if (improved.bestRouteTime) parts.push(t('toast.newRecordTime', { time: formatClock(improved.bestRouteTime) }));
+    if (improved.topSpeed) parts.push(t('toast.newRecordSpeed', { speed: Math.round(improved.topSpeed) }));
+    if (parts.length) {
+      setTimeout(() => toast.show(parts.join(' · '), 'best', 3400), 900);
+    }
+  }
+
+  /** Shows the end-of-trip summary and submits records (mogdotrack.records.v1). */
+  function showTripSummary() {
+    if (summary.isOpen()) return;
+    const ended = route ? route.isEnded() : true;
+    const fare = route ? route.fare() : 0;
+    const distance = route ? route.odometer() : odometer;
+    const time = route ? route.tripTime() : driveSeconds;
+    const passengers = route ? route.passengersCarried() : 0;
+    const stopsServed = route ? route.servedCount() : 0;
+    const stopCount = route ? route.stopCount() : 0;
+    const damage = route ? route.damage() : 0;
+
+    const improved = records.submit({
+      fare,
+      distance,
+      routeTime: route && ended ? time : 0,
+      topSpeed: topSpeedKmh,
+    });
+    const record = Object.keys(improved).length > 0;
+    announceRecords(improved);
+
+    touch.hide();
+    summary.show({
+      isRoute: !!route,
+      fare,
+      time,
+      distance,
+      passengers,
+      stopsServed,
+      stopCount,
+      damage,
+      bestFare: records.get('bestFare'),
+      record,
+    }, {
+      onClose: () => touch.show(),
+    });
+  }
+
+  function replayTrip() {
+    car.resetTo(startPose.x, startPose.z, startPose.heading);
+    odometer = 0;
+    driveSeconds = 0;
+    topSpeedKmh = 0;
+    if (route) {
+      route.reset();
+      markers?.setActive(route.activeStopIndex());
+      minimap.setActiveStop(route.activeStopIndex());
+    }
+    lap?.restartLap();
+    touch.show();
+    toast.show(isRoute ? t('toast.routeStart') : t('toast.goodLuck'), '', 3200);
+  }
+
+  function handlePanelAction(action) {
+    if (action === 'endTrip') {
+      showTripSummary();
+    } else if (action === 'recordsCleared') {
+      toast.show(t('toast.recordsCleared'), '', 2800);
+      overlay.refreshRecords();
+      settingsPanel?.refresh();
+    } else if (action === 'settingsReset') {
+      toast.show(t('toast.settingsReset'), '', 2800);
+    } else if (action === 'menu') {
+      window.location.reload();
+    }
+  }
+
+  settingsPanel = createSettingsPanel({ settings, records, onAction: handlePanelAction });
+  document.getElementById('settings-toggle')?.addEventListener('click', () => settingsPanel.toggle());
+  document.getElementById('perf-toggle')?.addEventListener('click', () => perf.toggle());
+
+  // ── Initial application of settings
+  applyLighting(settings.get('lighting'));
+  applyQuality(false);
+  applyTouchControls();
 
   // ── Loop
   const loop = createGameLoop({
@@ -106,12 +403,13 @@ async function main() {
       aiRivals.update(dt);
       collisions.update();
       if (lap) lap.update(dt);
-      else {
-        odometer += Math.abs(car.speed) * dt;
-        driveSeconds += dt;
-        const kmh = Math.abs(car.speedKmh);
-        if (kmh > topSpeedKmh) topSpeedKmh = kmh;
-      }
+      if (route) route.update(dt);
+
+      odometer += Math.abs(car.speed) * dt;
+      if (!lap && !isRoute) driveSeconds += dt;
+      const kmh = Math.abs(car.speedKmh);
+      if (kmh > topSpeedKmh) topSpeedKmh = kmh;
+
       lastControlKeys = controlKeys;
     },
 
@@ -135,15 +433,66 @@ async function main() {
         }
       }
 
+      // Route HUD state + markers
+      let routeHud = null;
+      if (route) {
+        const stop = route.nextStop();
+        let arrowRad = 0;
+        if (stop) {
+          const dx = stop.x - car.group.position.x;
+          const dz = stop.z - car.group.position.z;
+          arrowRad = Math.atan2(dx, dz) - car.heading;
+        }
+        routeHud = {
+          stopName: stop ? t(stop.nameKey) : '—',
+          distance: stop ? route.distanceToNext() : NaN,
+          passengers: route.passengers(),
+          capacity: route.capacity(),
+          fare: route.fare(),
+          damage: route.damage(),
+          served: route.servedCount(),
+          total: route.stopCount(),
+          arrowRad,
+        };
+        markers.setActive(route.activeStopIndex());
+        markers.update(frameDt, route.activeStopIndex());
+        minimap.setActiveStop(route.activeStopIndex());
+      }
+
+      let lapValue;
+      let timeValue;
+      let bestValue;
+      let validText;
+      let valid;
+      if (route) {
+        lapValue = `${route.servedCount()}/${route.stopCount()}`;
+        timeValue = formatClock(route.tripTime());
+        bestValue = records.get('bestFare') > 0 ? `৳${records.get('bestFare')}` : '—';
+        validText = route.isEnded() ? t('hud.routeDone') : (route.isStarted() ? t('hud.routeRun') : t('hud.routeWait'));
+        valid = route.damage() < 60 && !route.isEnded();
+      } else if (lap) {
+        lapValue = lap.lapCount();
+        timeValue = lap.currentTimeText();
+        bestValue = lap.bestTimeText();
+        validText = undefined;
+        valid = lap.isCurrentLapValid();
+      } else {
+        lapValue = `${(odometer / 1000).toFixed(2)} km`;
+        timeValue = formatClock(driveSeconds);
+        bestValue = `${Math.round(topSpeedKmh)} km/h`;
+        validText = t('hud.free');
+        valid = true;
+      }
+
       hud.update(frameDt, {
         speedKmh: car.speedKmh,
         maxKmh: car.maxSpeed * 3.6,
-        lap: lap ? lap.lapCount() : `${(odometer / 1000).toFixed(2)} km`,
-        time: lap ? lap.currentTimeText() : formatClock(driveSeconds),
-        best: lap ? lap.bestTimeText() : `${Math.round(topSpeedKmh)} km/h`,
-        valid: lap ? lap.isCurrentLapValid() : true,
-        validText: lap ? undefined : 'FREE',
-        cameraMode: cameraController.modeLabel(),
+        lap: lapValue,
+        time: timeValue,
+        best: bestValue,
+        valid,
+        validText,
+        cameraMode: cameraController.mode(),
         autopilot: autopilot.isEnabled(),
         rivals: aiRivals.isEnabled(),
         ghost: ghost ? ghost.isVisible() : false,
@@ -151,13 +500,15 @@ async function main() {
         minimap: minimap.isVisible(),
         racingLine: minimap.isRacingLineVisible(),
         lights: lightsOn,
-        dark: darkMode,
+        preset,
         sound: sound.isReady(),
         tuning: tuning.isVisible(),
+        lowEnd,
+        route: routeHud,
       });
 
       // Reset before rendering so renderer.info holds *this* frame's counts and stays
-      // readable afterwards (handy for the perf overlay and for window.__race probes).
+      // readable afterwards (handy for the perf overlay and for window.__mogdo probes).
       renderer.info.reset();
       renderer.render(scene, camera);
       perf.update(frameDt);
@@ -166,7 +517,6 @@ async function main() {
   });
 
   const perf = createPerfOverlay(renderer, loop.stats);
-  let lastControlKeys = pressedKeys;
 
   function handleToggles() {
     tuning.update();
@@ -175,13 +525,11 @@ async function main() {
     if (wasPressed('KeyL')) {
       lightsOn = !lightsOn;
       car.setLightSystemEnabled(lightsOn);
-      world.streetLightsController.setEnabled(lightsOn && darkMode);
     }
     if (wasPressed('KeyN')) {
-      darkMode = !darkMode;
-      world.setDarkEnvironment(darkMode);
-      world.streetLightsController.setEnabled(lightsOn && darkMode);
-      renderer.toneMappingExposure = world.exposure();
+      const index = LIGHTING_PRESETS.indexOf(preset);
+      const next = LIGHTING_PRESETS[(index + 1) % LIGHTING_PRESETS.length];
+      applyLighting(next, true);
     }
     if (wasPressed('KeyP')) autopilot.toggle();
     if (wasPressed('KeyO')) aiRivals.setEnabled(!aiRivals.isEnabled());
@@ -189,6 +537,9 @@ async function main() {
     if (wasPressed('KeyM')) minimap.toggle();
     if (wasPressed('KeyR')) minimap.toggleRacingLine();
     if (wasPressed('KeyF')) perf.toggle();
+    if (wasPressed('KeyE')) triggerHorn();
+    if (wasPressed('KeyX')) toggleMute();
+    if (wasPressed('KeyQ')) settingsPanel.toggle();
     if (wasPressed('KeyH')) {
       helpVisible = !helpVisible;
       dom.help.hidden = !helpVisible;
@@ -196,9 +547,17 @@ async function main() {
     if (wasPressed('Backspace')) resetToTrack();
   }
 
-  /** Puts the car back on the centre line (or the nearest street) facing forwards. */
+  /** Puts the vehicle back on the centre line (or the nearest street) facing forwards. */
   function resetToTrack() {
     const pos = car.group.position;
+
+    if (route) {
+      const nearest = routePath.nearest(pos.x, pos.z, -1);
+      const heading = Math.atan2(nearest.tangentX, nearest.tangentZ);
+      car.resetTo(nearest.x, nearest.z, heading);
+      toast.show(t('toast.backOnRoad'), '', 1600);
+      return;
+    }
 
     if (freeRoam) {
       // Snap to the closest street cell centre so a reset never lands inside a wall.
@@ -210,7 +569,7 @@ async function main() {
         if (d < bestDist) { bestDist = d; best = cell; }
       }
       if (best) car.resetTo(best.x, best.z, car.heading);
-      toast.show('Back on the road', '', 1600);
+      toast.show(t('toast.backOnRoad'), '', 1600);
       return;
     }
 
@@ -218,48 +577,76 @@ async function main() {
     const heading = Math.atan2(nearest.tangentX, nearest.tangentZ);
     car.resetTo(nearest.x, nearest.z, heading);
     lap.invalidateLap();
-    toast.show('Back on track — lap invalidated', 'invalid', 2000);
+    toast.show(t('toast.backOnTrack'), 'invalid', 2000);
   }
 
   function announceLap(event) {
     if (!event.valid) {
-      toast.show(`Lap invalid (${event.checkpointsOk ? 'cut the track' : 'missed a checkpoint'})`, 'invalid');
+      toast.show(t(event.checkpointsOk ? 'toast.lapInvalidCut' : 'toast.lapInvalidMissed'), 'invalid');
       return;
     }
-    if (event.best) toast.show(`New best lap  ${formatLapTime(event.time)}`, 'best', 3200);
-    else toast.show(`Lap ${lap.lapCount()}  ${formatLapTime(event.time)}`);
+    if (event.best) toast.show(t('toast.newBestLap', { time: formatLapTime(event.time) }), 'best', 3200);
+    else toast.show(t('toast.lapDone', { lap: lap.lapCount(), time: formatLapTime(event.time) }));
   }
 
   // ── Go
   await sound.unlock();
   hud.show();
   dom.help.hidden = false;
+  touch.show();
   overlay.close();
   loop.start();
   toast.show(
-    freeRoam ? 'Free roam — press H to hide the controls' : 'Good luck — press H to hide the controls',
+    isRoute ? t('toast.routeStart') : (freeRoam ? t('toast.freeRoam') : t('toast.goodLuck')),
     '',
     4200
   );
+  if (route) vibrate(15);
+
+  runtimeReady = true;
+
+  setTimeout(() => {
+    if (summary.isOpen()) return;
+    const hint = touch.isVisible() ? t('toast.touchHint') : t('toast.controlsHint');
+    toast.show(hint, '', 3600);
+  }, 5200);
 
   window.addEventListener('beforeunload', () => {
     loop.stop();
     disposeResize();
+    try {
+      ghost?.dispose();
+      markers?.dispose();
+      sound.dispose?.();
+      world.dispose();
+      clearModelCache();
+      renderer.dispose();
+    } catch (err) {
+      console.warn('[mogdo] cleanup failed', err);
+    }
   });
 
   // Small debug handle; keeps the console useful without leaking globals everywhere.
-  window.__race = { world, loop, renderer, car, lap, perf, collisions, freeRoam };
+  window.__race = { world, loop, renderer, car, lap, perf, collisions, freeRoam, route };
+  window.__mogdo = { settings, records, route, summary, settingsPanel, cameraController, applyLighting, applyQuality };
 }
 
-/** mm:ss for the free-roam trip timer. */
+/** mm:ss for trip timers. */
 function formatClock(seconds) {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds - mins * 60);
+  const total = Math.max(0, Math.floor(seconds || 0));
+  const mins = Math.floor(total / 60);
+  const secs = total - mins * 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 main().catch((err) => {
   console.error('Failed to start Mogdo Track:', err);
+  const message = err && err.message ? err.message : String(err);
+  window.MogdoBoot?.fail(
+    'Failed to start Mogdo Track',
+    'শুরু করতে সমস্যা হয়েছে। আবার চেষ্টা করুন। / Could not start the game. Please retry.',
+    message
+  );
   const status = document.getElementById('start-status');
-  if (status) status.textContent = `Start failed: ${err.message}`;
+  if (status) status.textContent = `Start failed: ${message}`;
 });

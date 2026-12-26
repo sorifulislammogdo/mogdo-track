@@ -120,6 +120,34 @@ export const PLAYABLE_CARS = [
     dynamics: { maxSpeed: 9, accelRate: 6, gripLimit: 8, maxSteerDeg: 38 },
     suspension: { spring: 16, travel: 0.16 },
   },
+  // Bus / coach presets for the stop-to-stop route: long wheelbase, heavy body,
+  // slow steering, soft braking. They reuse existing Kenney kit models.
+  {
+    id: 'garbage-truck',
+    name: 'City Bus',
+    klass: 'Bus',
+    bodyLength: 7.4,
+    geometry: { wheelBase: 4.2, trackWidth: 2.1, cgHeight: 1.05 },
+    seats: 36,
+    dynamics: {
+      maxSpeed: 13.5, reverseSpeed: 4.5, accelRate: 5.4, brakeRate: 13, engineBrake: 3,
+      handbrakeRate: 20, maxSteerDeg: 30, steerSpeed: 2.3, gripLimit: 7.5, slipFactor: 0.09,
+    },
+    suspension: { spring: 18, travel: 0.14 },
+  },
+  {
+    id: 'delivery',
+    name: 'Mini Bus',
+    klass: 'Bus',
+    bodyLength: 5.3,
+    geometry: { wheelBase: 3.2, trackWidth: 1.85, cgHeight: 0.85 },
+    seats: 22,
+    dynamics: {
+      maxSpeed: 15.5, reverseSpeed: 5, accelRate: 6.8, brakeRate: 15, engineBrake: 3.2,
+      handbrakeRate: 22, maxSteerDeg: 32, steerSpeed: 2.8, gripLimit: 8.5, slipFactor: 0.12,
+    },
+    suspension: { spring: 22, travel: 0.12 },
+  },
 ];
 
 /** AI opponents. `pace` is the fraction of their own top speed they aim for. */
@@ -149,10 +177,16 @@ export function findPlayableCar(id) {
 /** Turns a catalog entry into a `mergeVehicleConfig` override object. */
 export function carConfigOverride(entry, extra = {}) {
   return {
-    model: { id: entry.id, bodyLength: entry.bodyLength ?? 4.0 },
+    model: { id: entry.modelId ?? entry.id, bodyLength: entry.bodyLength ?? 4.0 },
+    geometry: { ...(entry.geometry || {}), ...(extra.geometry || {}) },
     dynamics: { ...(entry.dynamics || {}), ...(extra.dynamics || {}) },
     suspension: { ...(entry.suspension || {}), ...(extra.suspension || {}) },
     lights: { ...(entry.lights || {}), ...(extra.lights || {}) },
     effects: { ...(entry.effects || {}), ...(extra.effects || {}) },
   };
+}
+
+/** Seat count used by the stop-to-stop route (cars carry a few, buses many). */
+export function seatCountFor(id) {
+  return findPlayableCar(id).seats ?? 4;
 }

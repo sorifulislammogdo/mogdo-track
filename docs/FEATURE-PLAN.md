@@ -7,6 +7,10 @@ PWA, Service Worker, manifest and APK / mobile-wrapper builds are deferred to v1
 Each feature lists: objective, files to inspect/edit/create, complexity and regression
 risk, desktop/mobile compatibility notes, and a concrete pass/fail test.
 
+**Status:** all v0.1–v0.6 items (#1–#33) are implemented in this branch. Items #34
+(PWA / Service Worker) and #35 (APK wrapper) remain deferred to v1.0+ and are not in
+this build.
+
 ---
 
 ## Phase v0.1 — Netlify & Browser Baseline
