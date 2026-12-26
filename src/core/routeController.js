@@ -14,7 +14,7 @@ import { createResult } from './trackPath.js';
  * keyboard players play the same way.
  */
 export const STOP_KEYS = ['stop.shahbag', 'stop.motijheel', 'stop.farmgate', 'stop.sayedabad', 'stop.gulistan', 'stop.dhanmondi'];
-const STOP_FRACTIONS = [0.10, 0.26, 0.42, 0.58, 0.74, 0.90];
+export const STOP_FRACTIONS = [0.10, 0.26, 0.42, 0.58, 0.74, 0.90];
 
 const STOP_RADIUS = 7.5;
 const STOP_SPEED = 0.9;        // m/s — slow enough to count as stopped

@@ -1,4 +1,4 @@
-Mogdo Track (মুক্ত ট্র্যাক)
+Mogdo Track (মুগ্ধ ট্র্যাক)
 Copyright (c) 2026 Soriful Islam Mogdo / Mogdo Studio
 Licensed under the MIT License (see LICENSE).
 
@@ -35,12 +35,12 @@ Runtime dependency (not bundled in this repository):
 2. Downstream customization layer
 ======================================================================
 
-Mogdo Track / মুক্ত ট্র্যাক
+Mogdo Track / মুগ্ধ ট্র্যাক
 Copyright (c) 2026 Soriful Islam Mogdo / Mogdo Studio
 License: MIT License
 
 Changes and additions made for Mogdo Track:
-  - Project rebranding (Mogdo Track / মুক্ত ট্র্যাক), page metadata, start
+  - Project rebranding (Mogdo Track / মুগ্ধ ট্র্যাক), page metadata, start
     screen branding, HUD brand label and README/NOTICE documentation.
   - Netlify static-hosting baseline configuration (netlify.toml).
   - Planned gameplay, controls, vehicle, audio, world and persistence

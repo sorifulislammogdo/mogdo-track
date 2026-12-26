@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🚌 Mogdo Track · মুক্ত ট্র্যাক
+# 🚌 Mogdo Track · মুগ্ধ ট্র্যাক
 
 **A Three.js driving sandbox you can play right in the browser — no build step, just open the page and drive.**
 
@@ -17,7 +17,7 @@ Made and customized by **Soriful Islam Mogdo / Mogdo Studio** on top of the open
 
 ## About Mogdo Track
 
-**Mogdo Track (মুক্ত ট্র্যাক)** is a low-poly driving sandbox for desktop and mobile
+**Mogdo Track (মুগ্ধ ট্র্যাক)** is a low-poly driving sandbox for desktop and mobile
 browsers. This phase focuses on browser playability, Netlify static hosting and
 rebranding. It runs as plain HTML, CSS and ES modules, and loads Three.js from a CDN
 through an import map. PWA features, service workers and APK wrappers are deliberately
@@ -32,11 +32,12 @@ not part of this release and are planned for v1.0+.
 - **AI traffic** with own models, lanes and rear-end detection; density is low / medium / high
 - **Lap timing** including sector checkpoints, track-limit detection, a stored best-time table and a **ghost** of your fastest lap
 - **Obstacles** (cones, crates, debris) that fly off and cost you momentum when you clip them
+- **Wide city-corridor circuit** (about 200 × 170 m): 15 m road, gentle sweeping bends, continuous guardrails with stop openings, smooth wall sliding (no bounce) and a quick Unstuck (`U` / HUD / touch button)
 - **Guardrails and building collision**, minimap with route stops and a waypoint arrow, live tuning panel
 - **Four lighting presets:** day, evening, night and load-shedding (street lamps off, headlights only)
 - **Procedural Web Audio:** engine, road, skid, brake cue, horn and double horn, with mute and volume control
 - **Bangla-first UI** (English toggle), helper toasts, settings panel, end-of-trip summary and records saved in the browser
-- **Touch controls:** steering pad, gas, brake, reverse, handbrake, horn and camera buttons, with safe-area layout for portrait and landscape phones
+- **Touch controls:** sticky analog steering pad (dead zone, clamp, progressive rate, smooth return to centre), driver-style gas / brake pedals, reverse, handbrake, horn, camera and Unstuck buttons, with safe-area layout for portrait and landscape phones
 - **Stability:** loading screen with progress, visible error overlay with Retry, model-load error list with retry, FPS + console-error overlay
 - **No dependencies, no bundler** — Three.js comes from a CDN via an import map
 
@@ -76,11 +77,14 @@ npm run check
 | `H` | Help panel |
 | `X` | Mute / unmute audio |
 | `Q` | Settings panel (Esc closes it) |
-| `Backspace` | Put the vehicle back on the road |
+| `U` / `Backspace` | Unstuck: put the vehicle back on the lane |
 
-On touch devices the on-screen steering pad and pedals appear after Start: steering
-pad on the left; gas, brake, reverse, handbrake, horn and camera on the right. The
-layout follows the notch and home-indicator safe areas in both portrait and landscape.
+On touch devices the on-screen steering pad and pedals appear after Start. The
+steering pad on the left is relative: drag from where your thumb lands, and the
+steering eases back to centre when you lift your thumb. The right side has
+driver-style pedals for gas, brake, reverse and handbrake, plus horn, camera and
+Unstuck buttons. The layout follows the notch and home-indicator safe areas in both
+portrait and landscape.
 
 ## Settings and saved data
 
@@ -221,7 +225,10 @@ from `Previews/<id>.png` automatically:
 **Handling** — tweak it live with `T` and save a preset, or change the starting values
 in [`src/config/vehicleConfig.js`](src/config/vehicleConfig.js).
 
-**Track** — the dimensions live in `TRACK` in [`src/scene/track.js`](src/scene/track.js).
+**Track** — the circuit is a large city-corridor loop (about 200 × 170 m, 15 m wide,
+four wide sweeping bends). Its control points and widths live in `CONTROL_POINTS` and
+`TRACK` in [`src/scene/track.js`](src/scene/track.js). Guardrails are continuous wall
+ribbons with a clean opening at each bus stop on the right-hand side.
 
 **City** — block size, street spacing, green ratio and extent live in `CITY_LAYOUT`
 (City Circuit) and `FREEROAM_LAYOUT` (Free Roam) in
@@ -257,7 +264,7 @@ shares material and texture *per kit* (keyed by directory) rather than globally.
 
 ## MIT Licensing & Attribution
 
-Mogdo Track (মুক্ত ট্র্যাক) is released under the **MIT License only**. No Apache-2.0
+Mogdo Track (মুগ্ধ ট্র্যাক) is released under the **MIT License only**. No Apache-2.0
 license is added, and no other license is mixed in. See [`LICENSE`](LICENSE) and
 [`NOTICE`](NOTICE) for the full text.
 
@@ -267,7 +274,7 @@ Both layers below are distributed under the same MIT License:
 | --- | --- | --- |
 | **Upstream base:** RaceTrack (Three.js car game) — source code and architecture | RaceTrack contributors | MIT (original `LICENSE` preserved intact) |
 | **Upstream 3D assets:** Kenney Car Kit and Kenney Starter Kit: City Builder models, textures and previews | Kenney (kenney.nl) | CC0 1.0 Universal |
-| **Downstream customization:** Mogdo Track / মুক্ত ট্র্যাক — rebranding, hosting baseline and planned gameplay upgrades | Soriful Islam Mogdo / Mogdo Studio | MIT |
+| **Downstream customization:** Mogdo Track / মুগ্ধ ট্র্যাক — rebranding, hosting baseline and planned gameplay upgrades | Soriful Islam Mogdo / Mogdo Studio | MIT |
 
 - The original upstream MIT copyright notice in [`LICENSE`](LICENSE) is kept unchanged.
 - Attribution for the upstream base, CC0 assets and the Mogdo Track customization layer

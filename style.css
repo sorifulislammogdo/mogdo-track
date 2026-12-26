@@ -747,63 +747,155 @@ kbd {
 .touch__btn { pointer-events: auto; touch-action: none; }
 .touch__steer {
   position: absolute;
-  left: max(14px, env(safe-area-inset-left, 0px));
-  bottom: max(16px, env(safe-area-inset-bottom, 0px));
-  width: clamp(110px, 22vh, 150px);
-  height: clamp(110px, 22vh, 150px);
+  left: max(14px, calc(env(safe-area-inset-left, 0px) + 10px));
+  bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 12px));
+  width: clamp(120px, 24vh, 168px);
+  height: clamp(120px, 24vh, 168px);
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 50%, rgba(20, 36, 58, 0.72), rgba(8, 14, 24, 0.55));
-  border: 1px solid rgba(132, 186, 255, 0.35);
-  box-shadow: var(--shadow);
+  background: radial-gradient(circle at 50% 42%, rgba(30, 46, 68, 0.78), rgba(8, 14, 24, 0.62) 72%);
+  border: 1px solid rgba(132, 186, 255, 0.38);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   display: grid;
   place-items: center;
 }
+.touch__steer::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  width: 26%;
+  height: 3px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: rgba(109, 212, 255, 0.55);
+}
 .touch__steer-ring {
   position: absolute;
-  inset: 12px;
+  inset: 10px;
   border-radius: 50%;
-  border: 1px dashed rgba(132, 186, 255, 0.25);
+  border: 1px dashed rgba(132, 186, 255, 0.28);
 }
+.touch__steer-hint {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: rgba(142, 166, 196, 0.65);
+  pointer-events: none;
+}
+.touch__steer-hint--l { left: 10px; }
+.touch__steer-hint--r { right: 10px; }
 .touch__stick {
-  width: 42%;
-  height: 42%;
+  width: 40%;
+  height: 40%;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #a9e6ff, #3b9fd6 70%, #1e6a9c);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  background: radial-gradient(circle at 35% 30%, #b9ecff, #3b9fd6 68%, #1b5f8c);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 6px rgba(0, 0, 0, 0.3);
   will-change: transform;
   pointer-events: none;
 }
-.touch__actions {
+.touch__console {
   position: absolute;
-  right: max(12px, env(safe-area-inset-right, 0px));
-  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  right: max(12px, calc(env(safe-area-inset-right, 0px) + 10px));
+  bottom: max(14px, calc(env(safe-area-inset-bottom, 0px) + 10px));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 8px;
+  gap: 10px;
 }
-.touch__row { display: flex; align-items: flex-end; gap: 8px; }
+.touch__instruments { display: flex; align-items: center; gap: 8px; }
+.touch__pedals { display: flex; align-items: flex-end; gap: 10px; }
 .touch__btn {
-  min-width: 58px;
-  min-height: 54px;
-  padding: 6px 10px;
+  position: relative;
+  min-width: 56px;
+  min-height: 50px;
+  padding: 7px 10px;
   font: inherit;
   font-size: 12px;
   font-weight: 650;
   color: var(--text);
-  background: rgba(14, 28, 48, 0.72);
+  background: linear-gradient(180deg, rgba(26, 42, 64, 0.86), rgba(10, 18, 30, 0.82));
   border: 1px solid rgba(132, 186, 255, 0.38);
   border-radius: 14px;
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(4px);
 }
-.touch__btn.is-down { background: rgba(109, 212, 255, 0.55); color: #04121d; border-color: transparent; }
-.touch__btn--gas { min-width: 74px; min-height: 78px; font-size: 14px; background: linear-gradient(180deg, rgba(109, 212, 255, 0.4), rgba(40, 120, 170, 0.55)); }
-.touch__btn--brake { min-height: 64px; }
-.touch__btn--reverse { min-height: 64px; }
-.touch__btn--horn { background: linear-gradient(180deg, rgba(255, 180, 73, 0.45), rgba(170, 100, 30, 0.5)); border-color: rgba(255, 180, 73, 0.6); }
-.touch__btn--small { min-width: 50px; min-height: 40px; font-size: 11px; }
-.touch__btn--handbrake { min-height: 56px; }
+.touch__btn.is-down { background: rgba(109, 212, 255, 0.6); color: #04121d; border-color: transparent; transform: translateY(1px); }
+.touch__btn--small { min-width: 50px; min-height: 38px; font-size: 10.5px; border-radius: 11px; }
+.touch__btn--horn { background: linear-gradient(180deg, rgba(255, 180, 73, 0.5), rgba(150, 88, 24, 0.6)); border-color: rgba(255, 180, 73, 0.65); }
+
+/* Pedals: dark ribbed rubber faces, a metal rim and a small press travel. */
+.touch__btn--gas,
+.touch__btn--brake,
+.touch__btn--reverse,
+.touch__btn--handbrake {
+  font-family: var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  overflow: hidden;
+}
+.touch__btn--gas::before,
+.touch__btn--brake::before {
+  content: "";
+  position: absolute;
+  inset: 7px 8px 22px;
+  border-radius: 7px;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0 2px, rgba(0, 0, 0, 0.26) 2px 7px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55);
+}
+.touch__btn--gas {
+  width: 78px;
+  height: 112px;
+  min-width: 78px;
+  min-height: 112px;
+  padding-bottom: 6px;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: linear-gradient(180deg, rgba(36, 78, 104, 0.92), rgba(12, 34, 52, 0.92));
+  border-color: rgba(109, 212, 255, 0.55);
+  border-radius: 12px;
+}
+.touch__btn--brake {
+  width: 84px;
+  height: 88px;
+  min-width: 84px;
+  min-height: 88px;
+  padding-bottom: 6px;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: linear-gradient(180deg, rgba(96, 44, 44, 0.92), rgba(38, 14, 18, 0.92));
+  border-color: rgba(255, 120, 120, 0.5);
+  border-radius: 12px;
+}
+.touch__btn--gas.is-down { background: linear-gradient(180deg, rgba(109, 212, 255, 0.85), rgba(46, 140, 190, 0.9)); }
+.touch__btn--brake.is-down { background: linear-gradient(180deg, rgba(255, 120, 120, 0.85), rgba(170, 50, 50, 0.9)); color: #fff; }
+.touch__btn--reverse {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  min-height: 56px;
+  border-radius: 50%;
+  font-size: 10.5px;
+  background: radial-gradient(circle at 50% 35%, rgba(52, 62, 80, 0.95), rgba(14, 18, 26, 0.95));
+  border-color: rgba(180, 196, 220, 0.45);
+}
+.touch__btn--handbrake {
+  min-width: 92px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 10px;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.12) 0 2px, rgba(0, 0, 0, 0.2) 2px 8px),
+    linear-gradient(180deg, rgba(58, 44, 26, 0.95), rgba(20, 14, 8, 0.95));
+  border-color: rgba(255, 180, 73, 0.55);
+}
+.touch__btn--handbrake.is-down { background: rgba(255, 180, 73, 0.8); color: #1b1200; }
 
 /* ───────────────────────── Settings panel ─────────────────────────────────── */
 .settings {
@@ -966,13 +1058,16 @@ kbd {
     width: calc(100vw - 16px);
     max-height: calc(100dvh - 16px);
   }
-  .touch__steer { left: max(10px, env(safe-area-inset-left, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
-  .touch__actions { right: max(8px, env(safe-area-inset-right, 0px)); bottom: max(10px, env(safe-area-inset-bottom, 0px)); gap: 6px; }
-  .touch__row { gap: 6px; }
-  .touch__btn { min-width: 52px; min-height: 50px; padding: 5px 8px; font-size: 11px; border-radius: 12px; }
-  .touch__btn--gas { min-width: 64px; min-height: 70px; }
-  .touch__btn--brake, .touch__btn--reverse { min-height: 58px; }
-  .touch__btn--small { min-width: 46px; min-height: 36px; font-size: 10px; }
+  .touch__steer { width: clamp(112px, 26vh, 138px); height: clamp(112px, 26vh, 138px); left: max(10px, calc(env(safe-area-inset-left, 0px) + 6px)); bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + 8px)); }
+  .touch__console { right: max(8px, calc(env(safe-area-inset-right, 0px) + 6px)); bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) + 8px)); gap: 7px; }
+  .touch__instruments { gap: 6px; }
+  .touch__pedals { gap: 7px; }
+  .touch__btn { min-width: 48px; min-height: 42px; padding: 5px 7px; font-size: 10.5px; border-radius: 12px; }
+  .touch__btn--small { min-width: 42px; min-height: 34px; font-size: 10px; }
+  .touch__btn--gas { width: 66px; height: 96px; min-width: 66px; min-height: 96px; }
+  .touch__btn--brake { width: 72px; height: 76px; min-width: 72px; min-height: 76px; }
+  .touch__btn--reverse { width: 50px; height: 50px; min-width: 50px; min-height: 50px; }
+  .touch__btn--handbrake { min-width: 84px; height: 34px; min-height: 34px; }
   .summary-card { padding: 18px 16px 14px; }
   .summary-card__stats { gap: 8px 10px; }
   .summary-card__stats dd { font-size: 15px; }
@@ -1000,13 +1095,16 @@ kbd {
     border-radius: 50%;
   }
   .perf { top: max(8px, env(safe-area-inset-top, 0px)); right: 112px; font-size: 9px; }
-  .touch__steer { width: 104px; height: 104px; left: max(12px, env(safe-area-inset-left, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
-  .touch__actions { bottom: max(8px, env(safe-area-inset-bottom, 0px)); gap: 5px; }
-  .touch__btn { min-width: 50px; min-height: 44px; padding: 4px 8px; font-size: 10.5px; }
-  .touch__btn--gas { min-width: 62px; min-height: 58px; }
-  .touch__btn--brake, .touch__btn--reverse { min-height: 50px; }
-  .touch__btn--handbrake { min-height: 46px; }
-  .touch__btn--small { min-height: 32px; }
+  .touch__steer { width: 118px; height: 118px; left: max(12px, calc(env(safe-area-inset-left, 0px) + 8px)); bottom: max(8px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
+  .touch__console { right: max(10px, calc(env(safe-area-inset-right, 0px) + 8px)); bottom: max(8px, calc(env(safe-area-inset-bottom, 0px) + 6px)); gap: 6px; }
+  .touch__instruments { gap: 6px; }
+  .touch__pedals { gap: 8px; }
+  .touch__btn { min-width: 44px; min-height: 38px; padding: 4px 7px; font-size: 10px; }
+  .touch__btn--small { min-width: 40px; min-height: 30px; font-size: 9.5px; }
+  .touch__btn--gas { width: 62px; height: 88px; min-width: 62px; min-height: 88px; }
+  .touch__btn--brake { width: 68px; height: 68px; min-width: 68px; min-height: 68px; }
+  .touch__btn--reverse { width: 46px; height: 46px; min-width: 46px; min-height: 46px; }
+  .touch__btn--handbrake { min-width: 78px; height: 30px; min-height: 30px; }
   .settings { max-height: calc(100dvh - 12px); }
   .toast { top: max(6px, env(safe-area-inset-top, 0px)); font-size: 11px; padding: 6px 12px; }
   .summary-card { max-height: calc(100dvh - 16px); padding: 14px 16px 12px; }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loadModel } from './core/assetLoader.js';
 import { mergeVehicleConfig, vehicleConfig as defaultVehicleConfig } from './config/vehicleConfig.js';
 import { modelPath } from './config/carCatalog.js';
+import { getVirtualAxis } from './input.js';
 
 // ─── Math helpers ─────────────────────────────────────────────────────────────
 
@@ -520,7 +521,10 @@ export default class Vehicle {
     this._exhaustPositions = new Float32Array(n * 3);
     this._exhaustVelocities = new Float32Array(n * 3);
     this._exhaustLifetimes = new Float32Array(n);
-    for (let i = 0; i < n; i++) this._exhaustLifetimes[i] = Math.random();
+    // Start every particle spent: each one respawns at the exhaust on the first
+    // update. Random initial lifetimes left stale points at world (0,0,0) for the
+    // first half second, which looked like stray smoke near the map centre.
+    for (let i = 0; i < n; i++) this._exhaustLifetimes[i] = 0;
 
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.BufferAttribute(this._exhaustPositions, 3).setUsage(THREE.DynamicDrawUsage));
@@ -528,11 +532,12 @@ export default class Vehicle {
     this._exhaustParticles = new THREE.Points(
       geom,
       new THREE.PointsMaterial({
-        color: 0xaaaaaa,
-        size: 0.1,
+        color: 0x8f8f8f,
+        size: 0.075,
         transparent: true,
         opacity: 0,
         depthWrite: false,
+        depthTest: true,
         sizeAttenuation: true,
       })
     );
@@ -556,14 +561,27 @@ export default class Vehicle {
     const vel = this._exhaustVelocities;
     const life = this._exhaustLifetimes;
     const speedNorm = Math.abs(this.speed) / this.maxSpeed;
-    const target = speedNorm > 0.03 || this._braking ? Math.min(0.32, speedNorm * 0.4) : 0;
+    // Light, short exhaust haze only. A heavy translucent trail read as smoke and
+    // made cars behind it look ghostly, so the ceiling is low and it hides at rest.
+    const target = speedNorm > 0.05 || this._braking ? Math.min(0.16, speedNorm * 0.22) : 0;
     particles.material.opacity = expLerp(particles.material.opacity, target, 0.15, dt);
+    particles.visible = particles.material.opacity > 0.004;
 
     if (particles.material.opacity < 0.003 && target === 0) return;
 
-    // Keep the trail in world space so smoke does not stick to the body.
-    if (!this._exhaustWorldSpace && this.group.parent) {
-      this.group.parent.attach(particles);
+    // Keep the trail in world space so smoke does not stick to the body. The vertex
+    // positions are already world coordinates, so the Points object must sit at the
+    // scene origin with an identity transform — `attach()` kept the car's transform
+    // and drew the trail at twice the car's offset.
+    if (!this._exhaustWorldSpace) {
+      const sceneRoot = this.group.parent;
+      if (!sceneRoot) return;
+      particles.removeFromParent();
+      sceneRoot.add(particles);
+      particles.position.set(0, 0, 0);
+      particles.quaternion.identity();
+      particles.scale.set(1, 1, 1);
+      particles.updateMatrix();
       this._exhaustWorldSpace = true;
     }
 
@@ -598,8 +616,15 @@ export default class Vehicle {
     const left = keys.has('ArrowLeft') || keys.has('KeyA');
     const right = keys.has('ArrowRight') || keys.has('KeyD');
     const dir = (left ? 1 : 0) - (right ? 1 : 0);
+    // Analog touch pad (positive = left). Progressive curve: small deflections give
+    // gentle steering, full lock gives full steering, and it eases in and out.
+    const analog = getVirtualAxis('steer');
 
-    if (dir !== 0) {
+    if (Math.abs(analog) > 0.01) {
+      const target = Math.sign(analog) * Math.pow(Math.min(1, Math.abs(analog)), 1.35);
+      this.steerInput = expLerp(this.steerInput, target, 0.055, dt);
+      if (Math.abs(this.steerInput) < 0.002) this.steerInput = 0;
+    } else if (dir !== 0) {
       this.steerInput = clampAbs(this.steerInput + dir * this.steerSpeed * dt, 1);
     } else {
       this.steerInput = expLerp(this.steerInput, 0, this.steerReturnHL, dt);

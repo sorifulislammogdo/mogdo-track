@@ -20,7 +20,7 @@ export function createSceneMaterials() {
     grassOuter: new THREE.MeshStandardMaterial({ color: 0x3f5a35, roughness: 0.95 }),
     cityGround: new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.9 }),
     hill: new THREE.MeshStandardMaterial({ color: 0x47633c, roughness: 0.92 }),
-    rail: new THREE.MeshStandardMaterial({ color: 0x79808a, roughness: 0.5, metalness: 0.45 }),
+    rail: new THREE.MeshStandardMaterial({ color: 0x79808a, roughness: 0.5, metalness: 0.45, side: THREE.DoubleSide }),
     post: new THREE.MeshStandardMaterial({ color: 0x565b62, roughness: 0.65, metalness: 0.2 }),
     pole: new THREE.MeshStandardMaterial({ color: 0x5b6068, roughness: 0.55, metalness: 0.35 }),
     bulb: new THREE.MeshStandardMaterial({

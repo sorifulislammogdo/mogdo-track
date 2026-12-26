@@ -48,7 +48,7 @@ export const vehicleConfig = {
   },
   effects: {
     /** Exhaust particle count; 0 disables the system entirely. */
-    exhaustParticles: 48,
+    exhaustParticles: 24,
   },
 };
 

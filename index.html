@@ -4,13 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover" />
   <meta name="theme-color" content="#0d1322" />
-  <meta name="description" content="Mogdo Track (মুক্ত ট্র্যাক) — a free browser driving and bus-route sandbox built with Three.js. City circuit, country track, free roam and stop-to-stop bus mode. No install needed." />
-  <meta property="og:title" content="Mogdo Track · মুক্ত ট্র্যাক" />
+  <meta name="description" content="Mogdo Track (মুগ্ধ ট্র্যাক) — a free browser driving and bus-route sandbox built with Three.js. City circuit, country track, free roam and stop-to-stop bus mode. No install needed." />
+  <meta property="og:title" content="Mogdo Track · মুগ্ধ ট্র্যাক" />
   <meta property="og:description" content="Browser driving and bus-route sandbox by Soriful Islam Mogdo / Mogdo Studio. City circuit, country track, free roam and stop-to-stop bus mode." />
   <meta property="og:type" content="website" />
-  <title>Mogdo Track · মুক্ত ট্র্যাক — Browser Driving Sandbox</title>
+  <title>Mogdo Track · মুগ্ধ ট্র্যাক — Browser Driving Sandbox</title>
   <link rel="stylesheet" href="style.css" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1322'/%3E%3Cpath d='M5 20h22l-2-5-4-2H11l-4 2z' fill='%236dd4ff'/%3E%3Ccircle cx='10' cy='22' r='3' fill='%23dceaff'/%3E%3Ccircle cx='22' cy='22' r='3' fill='%23dceaff'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
   <script type="importmap">
     {
       "imports": {
@@ -26,7 +29,7 @@
   <!-- Boot / loading / error overlay. Visible from the first paint, hidden by main.js. -->
   <div id="boot" class="boot" role="status" aria-live="polite">
     <div class="boot__card">
-      <p class="boot__brand">Mogdo<span>Track</span> <span lang="bn">মুক্ত ট্র্যাক</span></p>
+      <p class="boot__brand">Mogdo<span>Track</span> <span lang="bn">মুগ্ধ ট্র্যাক</span></p>
       <div class="boot__spinner" aria-hidden="true"></div>
       <h2 id="boot-title">Mogdo Track লোড হচ্ছে…</h2>
       <p id="boot-msg">Loading Three.js and the game… / Three.js ও গেম লোড হচ্ছে…</p>
@@ -39,7 +42,7 @@
   <div id="ui" class="ui" aria-live="polite">
     <!-- Telemetry -->
     <section id="hud" class="panel hud" hidden>
-      <p class="hud__brand">Mogdo Track <span lang="bn">মুক্ত ট্র্যাক</span></p>
+      <p class="hud__brand">Mogdo Track <span lang="bn">মুগ্ধ ট্র্যাক</span></p>
       <div class="hud__speed">
         <span id="hud-speed" class="hud__speed-value">0</span>
         <span class="hud__speed-unit">km/h</span>
@@ -70,6 +73,7 @@
 
       <div id="hud-chips" class="chips"></div>
       <div class="hud__actions">
+        <button id="unstuck-toggle" type="button" class="hud__btn" data-i18n="touch.unstuck">উদ্ধার</button>
         <button id="perf-toggle" type="button" class="hud__btn" data-i18n="hud.fpsButton">এফপিএস</button>
         <button id="settings-toggle" type="button" class="hud__btn" data-i18n-aria="help.settings" aria-label="Settings">⚙</button>
       </div>
@@ -93,7 +97,7 @@
         <li><kbd>H</kbd><span data-i18n="help.help">এই সাহায্য</span></li>
         <li><kbd>X</kbd><span data-i18n="help.mute">সাউন্ড মিউট</span></li>
         <li><kbd>Q</kbd><span data-i18n="help.settings">সেটিংস</span></li>
-        <li><kbd>Backspace</kbd><span data-i18n="help.reset">গাড়ি আবার রাস্তায় ফেরান</span></li>
+        <li><kbd>U</kbd> <kbd>Backspace</kbd><span data-i18n="help.reset">আটকে গেলে লেনে ফেরান</span></li>
       </ul>
       <p class="help__touch" data-i18n="help.touch">ফোনে স্ক্রিনের স্টিয়ারিং প্যাড ও প্যাডেল ব্যবহার করুন।</p>
     </section>
@@ -105,17 +109,20 @@
     <div id="touch-controls" class="touch" hidden>
       <div id="touch-steer" class="touch__steer" aria-hidden="true">
         <div class="touch__steer-ring"></div>
+        <span class="touch__steer-hint touch__steer-hint--l">◀</span>
+        <span class="touch__steer-hint touch__steer-hint--r">▶</span>
         <div id="touch-stick" class="touch__stick"></div>
       </div>
-      <div class="touch__actions">
-        <div class="touch__row">
+      <div class="touch__console">
+        <div class="touch__instruments">
+          <button type="button" class="touch__btn touch__btn--small" data-action="unstuck" data-i18n="touch.unstuck">উদ্ধার</button>
           <button type="button" class="touch__btn touch__btn--small" data-action="camera" data-i18n="touch.camera">ক্যামেরা</button>
-          <button type="button" class="touch__btn touch__btn--horn" data-action="horn" data-i18n="touch.horn">হর্ন</button>
+          <button type="button" class="touch__btn touch__btn--small touch__btn--horn" data-action="horn" data-i18n="touch.horn">হর্ন</button>
         </div>
-        <div class="touch__row">
+        <div class="touch__pedals">
           <button type="button" class="touch__btn touch__btn--handbrake" data-virtual="Space" data-i18n="touch.handbrake">হ্যান্ডব্রেক</button>
-          <button type="button" class="touch__btn touch__btn--brake" data-virtual="ArrowDown" data-i18n="touch.brake">ব্রেক</button>
           <button type="button" class="touch__btn touch__btn--reverse" data-virtual="ArrowDown" data-i18n="touch.reverse">রিভার্স</button>
+          <button type="button" class="touch__btn touch__btn--brake" data-virtual="ArrowDown" data-i18n="touch.brake">ব্রেক</button>
           <button type="button" class="touch__btn touch__btn--gas" data-virtual="ArrowUp" data-i18n="touch.gas">গ্যাস</button>
         </div>
       </div>
@@ -131,7 +138,7 @@
         <header class="start__head">
           <div class="start__brand">
             <h1>Mogdo<span>Track</span></h1>
-            <p lang="bn" class="start__brand-bn">মুক্ত ট্র্যাক</p>
+            <p lang="bn" class="start__brand-bn">মুগ্ধ ট্র্যাক</p>
             <p data-i18n="start.tagline">ব্রাউজারেই খেলুন — ফ্রি ড্রাইভিং স্যান্ডবক্স।</p>
           </div>
           <div class="start__head-side">

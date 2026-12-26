@@ -2,7 +2,7 @@ import { createPathDriver } from './pathDriver.js';
 import { createResult } from './trackPath.js';
 
 /** Distinct lanes so the field does not drive in single file. */
-const LANES = [1.5, -1.5, 0.6, -0.6];
+const LANES = [4.2, -4.2, 1.8, -1.8];
 
 /** Traffic density -> number of active rivals. */
 export const TRAFFIC_COUNTS = { low: 1, medium: 2, high: 4 };

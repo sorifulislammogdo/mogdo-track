@@ -1,4 +1,4 @@
-# Netlify static hosting baseline for Mogdo Track (মুক্ত ট্র্যাক).
+# Netlify static hosting baseline for Mogdo Track (মুগ্ধ ট্র্যাক).
 # Pure static site: no build command, no service worker, no offline cache.
 
 [build]

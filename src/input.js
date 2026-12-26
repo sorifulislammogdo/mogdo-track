@@ -11,13 +11,14 @@ export const pressedKeys = new Set();
 
 const justPressed = new Set();
 const virtualCounts = new Map();
+const virtualAxes = new Map();
 
 /** Keys we own: stops the page from scrolling / activating browser shortcuts. */
 const OWNED = new Set([
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'Space', 'Backspace',
   'KeyW', 'KeyA', 'KeyS', 'KeyD',
-  'KeyC', 'KeyE', 'KeyF', 'KeyG', 'KeyH', 'KeyL', 'KeyM', 'KeyN', 'KeyO', 'KeyP', 'KeyQ', 'KeyR', 'KeyT', 'KeyV', 'KeyX',
+  'KeyC', 'KeyE', 'KeyF', 'KeyG', 'KeyH', 'KeyL', 'KeyM', 'KeyN', 'KeyO', 'KeyP', 'KeyQ', 'KeyR', 'KeyT', 'KeyU', 'KeyV', 'KeyX',
 ]);
 
 let enabled = true;
@@ -46,6 +47,7 @@ function releaseAll() {
   pressedKeys.clear();
   justPressed.clear();
   virtualCounts.clear();
+  virtualAxes.clear();
 }
 
 window.addEventListener('keydown', onKeyDown);
@@ -97,6 +99,23 @@ export function clearVirtualKey(code) {
     virtualCounts.delete(code);
     pressedKeys.delete(code);
   }
+}
+
+/**
+ * Analog virtual axis (for example the touch steering pad). Value is -1..1; the
+ * vehicle reads it in place of the on/off keyboard steering while it is non-zero.
+ */
+export function setVirtualAxis(axis, value) {
+  if (Math.abs(value) < 0.001) virtualAxes.delete(axis);
+  else virtualAxes.set(axis, Math.max(-1, Math.min(1, value)));
+}
+
+export function clearVirtualAxis(axis) {
+  virtualAxes.delete(axis);
+}
+
+export function getVirtualAxis(axis) {
+  return virtualAxes.get(axis) ?? 0;
 }
 
 export { releaseAll };

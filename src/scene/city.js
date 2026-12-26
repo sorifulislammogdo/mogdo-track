@@ -181,6 +181,39 @@ export async function addCity(scene, centerPath, options = {}) {
   }
   if (fountainCell) fountainCell.type = 'fountain';
 
+  // Landmark plazas along the city route: a fountain square on alternating sides at
+  // three points of the loop, so the drive has recognisable places, not only blocks.
+  if (!freeRoam) {
+    const total = centerPath.totalLength;
+    const probe = { x: 0, z: 0, s: 0 };
+    const before = { x: 0, z: 0, s: 0 };
+    const after = { x: 0, z: 0, s: 0 };
+    const landmarkFractions = [0.28, 0.52, 0.76];
+    for (let i = 0; i < landmarkFractions.length; i++) {
+      const s = landmarkFractions[i] * total;
+      centerPath.sample(s, probe);
+      centerPath.sample(s - 6, before);
+      centerPath.sample(s + 6, after);
+      let tx = after.x - before.x;
+      let tz = after.z - before.z;
+      const len = Math.hypot(tx, tz) || 1;
+      tx /= len; tz /= len;
+      const side = i === 1 ? -1 : 1;
+      const reach = layout.sidewalk + 16;
+      // Right-hand normal is (-tz, tx).
+      const px = probe.x + -tz * side * reach;
+      const pz = probe.z + tx * side * reach;
+      let best = null;
+      let bestD = Infinity;
+      for (const cell of cells.values()) {
+        if (cell.type !== 'block') continue;
+        const d = (cell.x - px) ** 2 + (cell.z - pz) ** 2;
+        if (d < bestD) { bestD = d; best = cell; }
+      }
+      if (best && bestD < (TILE * 3) ** 2) best.type = 'fountain';
+    }
+  }
+
   // ── Pass 3: emit placements
   const placements = new Map(); // model id -> placement[]
   const push = (id, placement) => {
@@ -238,7 +271,7 @@ export async function addCity(scene, centerPath, options = {}) {
 
     // Regular block cell: building or green space.
     const roll = hash2(cell.gx * 31, cell.gz * 17);
-    if (roll < CITY_LAYOUT.greenChance) {
+    if (roll < layout.greenChance) {
       const pick = pickWeighted(GREEN, hash2(cell.gx + 3, cell.gz + 11));
       push(pick.id, { ...base, rotationY: Math.floor(hash2(cell.gz, cell.gx) * 4) * Math.PI * 0.5 });
       stats.green++;

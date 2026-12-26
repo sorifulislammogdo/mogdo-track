@@ -68,9 +68,11 @@ export function createGhostReplayController(scene, sourceVehicle, camera = null)
   let ghostMaterial = null;
   let index = 0;
 
-  const BASE_OPACITY = 0.3;
-  const FADE_NEAR = 2.5;
-  const FADE_FAR = 7;
+  // Keep the ghost readable at normal chase distance and fully hidden only when the
+  // camera is really inside it, so it is never mistaken for a rival car in traffic.
+  const BASE_OPACITY = 0.26;
+  const FADE_NEAR = 4.5;
+  const FADE_FAR = 13;
 
   const stored = readStored();
   if (stored) {

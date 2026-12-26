@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Mogdo Track">
+  <rect width="64" height="64" rx="14" fill="#12151b"/>
+  <path d="M14 47V19l18 17 18-17v28" fill="none" stroke="#f1eee7" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 47v6" fill="none" stroke="#c9a25b" stroke-width="3.2" stroke-linecap="round"/>
+</svg>

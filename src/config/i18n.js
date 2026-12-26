@@ -56,11 +56,11 @@ const STRINGS = {
     'help.minimap': 'Minimap / racing line', 'help.lights': 'Headlights / lighting preset',
     'help.tuning': 'Tuning / waypoint debug', 'help.perf': 'Performance + error log',
     'help.help': 'This help', 'help.mute': 'Mute audio', 'help.settings': 'Settings',
-    'help.reset': 'Put the vehicle back on the road',
+    'help.reset': 'Unstuck: put the vehicle back on the lane',
     'help.touch': 'On a phone, use the on-screen steering pad and pedals.',
 
     'touch.gas': 'Gas', 'touch.brake': 'Brake', 'touch.reverse': 'Reverse', 'touch.handbrake': 'Handbrake',
-    'touch.horn': 'Horn', 'touch.camera': 'Camera',
+    'touch.horn': 'Horn', 'touch.camera': 'Camera', 'touch.unstuck': 'Unstuck',
 
     'lighting.auto': 'Auto', 'lighting.day': 'Day', 'lighting.evening': 'Evening',
     'lighting.night': 'Night', 'lighting.loadshedding': 'Load-shedding',
@@ -167,11 +167,11 @@ const STRINGS = {
     'help.minimap': 'মিনিম্যাপ / রেসিং লাইন', 'help.lights': 'হেডলাইট / লাইটিং প্রিসেট',
     'help.tuning': 'টিউনিং / ওয়েপয়েন্ট ডিবাগ', 'help.perf': 'পারফরম্যান্স + এরর লগ',
     'help.help': 'এই সাহায্য', 'help.mute': 'সাউন্ড মিউট', 'help.settings': 'সেটিংস',
-    'help.reset': 'গাড়ি আবার রাস্তায় ফেরান',
+    'help.reset': 'আটকে গেলে লেনে ফেরান',
     'help.touch': 'ফোনে স্ক্রিনের স্টিয়ারিং প্যাড ও প্যাডেল ব্যবহার করুন।',
 
     'touch.gas': 'গ্যাস', 'touch.brake': 'ব্রেক', 'touch.reverse': 'রিভার্স', 'touch.handbrake': 'হ্যান্ডব্রেক',
-    'touch.horn': 'হর্ন', 'touch.camera': 'ক্যামেরা',
+    'touch.horn': 'হর্ন', 'touch.camera': 'ক্যামেরা', 'touch.unstuck': 'উদ্ধার',
 
     'lighting.auto': 'অটো', 'lighting.day': 'দিন', 'lighting.evening': 'সন্ধ্যা',
     'lighting.night': 'রাত', 'lighting.loadshedding': 'লোডশেডিং',

@@ -50,6 +50,9 @@ export async function addTrackObstacles(scene, curve, roadWidth) {
   group.name = 'props';
   const propGroups = [];
   const tangent = new THREE.Vector3();
+  // The layout offsets were tuned for the old 7 m road. Scale them with the road
+  // width so cones stay on the tarmac and debris stays outside the guardrail.
+  const offsetScale = roadWidth / 7;
 
   for (const kind of usedKinds) {
     const asset = geometryByKind.get(kind);
@@ -64,8 +67,8 @@ export async function addTrackObstacles(scene, curve, roadWidth) {
       curve.getTangentAt(entry.u, tangent);
       const nx = -tangent.z;
       const nz = tangent.x;
-      const x = p.x + nx * entry.offset;
-      const z = p.z + nz * entry.offset;
+      const x = p.x + nx * entry.offset * offsetScale;
+      const z = p.z + nz * entry.offset * offsetScale;
       const rotationY = Math.atan2(tangent.x, tangent.z) + (Math.random() - 0.5) * 0.6;
 
       placements.push({ x, y: 0, z, rotationY, scale: def.scale });

@@ -32,14 +32,14 @@ export const LIGHTING_PRESETS = ['day', 'evening', 'night', 'loadshedding'];
  */
 const CITY_PRESETS = {
   day: {
-    background: 0xb8cfe6, fogColor: 0xc3d4e6, fogNear: 40, fogFar: 230,
+    background: 0xb8cfe6, fogColor: 0xc3d4e6, fogNear: 70, fogFar: 360,
     hemiSky: 0xd2e2f7, hemiGround: 0x7c7f74, hemiIntensity: 0.95,
     sunColor: 0xfff2d4, sunIntensity: 1.45, sunPos: [22, 30, 16],
     ambientColor: 0xbac9da, ambientIntensity: 0.6, exposure: 0.95,
     streetLights: false, materialMode: 'day', weatherDark: false,
   },
   evening: {
-    background: 0xe39a63, fogColor: 0xd98f6b, fogNear: 34, fogFar: 190,
+    background: 0xe39a63, fogColor: 0xd98f6b, fogNear: 55, fogFar: 280,
     hemiSky: 0xffc79a, hemiGround: 0x4a3d3a, hemiIntensity: 0.62,
     sunColor: 0xff9b52, sunIntensity: 1.05, sunPos: [40, 13, 26],
     ambientColor: 0x6a5560, ambientIntensity: 0.45, exposure: 1.02,
@@ -48,14 +48,14 @@ const CITY_PRESETS = {
   // A city at night is never as dark as open country: windows, shop fronts and sky
   // glow lift the ambient floor, and without that the buildings read as black cutouts.
   night: {
-    background: 0x1b2238, fogColor: 0x222c48, fogNear: 24, fogFar: 130,
+    background: 0x1b2238, fogColor: 0x222c48, fogNear: 36, fogFar: 200,
     hemiSky: 0x6d82ab, hemiGround: 0x2a2620, hemiIntensity: 0.72,
     sunColor: 0xa8bcf5, sunIntensity: 0.5, sunPos: [22, 30, 16],
     ambientColor: 0x33405e, ambientIntensity: 0.9, exposure: 1.18,
     streetLights: true, materialMode: 'night', weatherDark: true,
   },
   loadshedding: {
-    background: 0x0e1322, fogColor: 0x121a2e, fogNear: 18, fogFar: 110,
+    background: 0x0e1322, fogColor: 0x121a2e, fogNear: 28, fogFar: 165,
     hemiSky: 0x3a4e70, hemiGround: 0x1e1a16, hemiIntensity: 0.55,
     sunColor: 0x8aa0e0, sunIntensity: 0.35, sunPos: [22, 34, 16],
     ambientColor: 0x28324a, ambientIntensity: 0.7, exposure: 1.12,
@@ -65,28 +65,28 @@ const CITY_PRESETS = {
 
 const COUNTRY_PRESETS = {
   day: {
-    background: 0xa9c8e8, fogColor: 0xc0d6ec, fogNear: 48, fogFar: 280,
+    background: 0xa9c8e8, fogColor: 0xc0d6ec, fogNear: 70, fogFar: 380,
     hemiSky: 0xc8dbf5, hemiGround: 0x71865c, hemiIntensity: 0.9,
     sunColor: 0xfff3d6, sunIntensity: 1.5, sunPos: [22, 30, 16],
     ambientColor: 0xb8c8dc, ambientIntensity: 0.55, exposure: 0.95,
     streetLights: false, materialMode: 'day', weatherDark: false,
   },
   evening: {
-    background: 0xe0925e, fogColor: 0xd08a62, fogNear: 40, fogFar: 220,
+    background: 0xe0925e, fogColor: 0xd08a62, fogNear: 58, fogFar: 300,
     hemiSky: 0xffc28f, hemiGround: 0x4a3a2c, hemiIntensity: 0.55,
     sunColor: 0xff9446, sunIntensity: 1.05, sunPos: [46, 12, 22],
     ambientColor: 0x5c4a48, ambientIntensity: 0.4, exposure: 1.02,
     streetLights: true, materialMode: 'evening', weatherDark: true,
   },
   night: {
-    background: 0x0d1322, fogColor: 0x101829, fogNear: 24, fogFar: 135,
+    background: 0x0d1322, fogColor: 0x101829, fogNear: 36, fogFar: 205,
     hemiSky: 0x4f678a, hemiGround: 0x12160f, hemiIntensity: 0.34,
     sunColor: 0xaec3ff, sunIntensity: 0.6, sunPos: [22, 30, 16],
     ambientColor: 0x1a2234, ambientIntensity: 0.4, exposure: 1.15,
     streetLights: true, materialMode: 'night', weatherDark: true,
   },
   loadshedding: {
-    background: 0x070b16, fogColor: 0x0b1120, fogNear: 18, fogFar: 105,
+    background: 0x070b16, fogColor: 0x0b1120, fogNear: 28, fogFar: 160,
     hemiSky: 0x33445f, hemiGround: 0x0c0f0a, hemiIntensity: 0.24,
     sunColor: 0x8fa6e6, sunIntensity: 0.38, sunPos: [22, 34, 16],
     ambientColor: 0x161d2e, ambientIntensity: 0.32, exposure: 1.1,
@@ -99,7 +99,9 @@ function createBaseScene(profiles) {
   scene.background = new THREE.Color(profiles.night.background);
   scene.fog = new THREE.Fog(profiles.night.fogColor, profiles.night.fogNear, profiles.night.fogFar);
 
-  const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.1, 400);
+  // Near plane raised from 0.1 to 0.25: close vehicles no longer clip through the
+  // hood camera, and depth precision is better over the larger 700 m far plane.
+  const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 700);
   camera.position.set(-18, 11, -26);
 
   const hemi = new THREE.HemisphereLight(profiles.night.hemiSky, profiles.night.hemiGround, profiles.night.hemiIntensity);
@@ -253,7 +255,7 @@ async function createFreeRoamWorld(base, materials, { carId, rivalCount }) {
   camera.position.set(spawnCell.x, 5, spawnCell.z - 10);
 
   // Traffic drives a loop through the street grid.
-  const loopWaypoints = buildTrafficLoop(FREEROAM_LAYOUT.streetEvery, 2);
+  const loopWaypoints = buildTrafficLoop(FREEROAM_LAYOUT.streetEvery, 3);
   const racingPath = createTrackPath(loopWaypoints);
 
   const rivals = await Promise.all(
@@ -264,7 +266,9 @@ async function createFreeRoamWorld(base, materials, { carId, rivalCount }) {
         new THREE.Vector3(sample.x, 0, sample.z),
         carConfigOverride(entry, {
           lights: { realtime: false },
-          effects: { exhaustParticles: 24 },
+          // No exhaust particles on AI traffic: the old translucent trail made
+          // rivals read as smoky or ghostly when the player drove close.
+          effects: { exhaustParticles: 0 },
           // City traffic pootles along; nobody is racing.
           dynamics: { maxSpeed: 11 + i },
         })
@@ -278,7 +282,7 @@ async function createFreeRoamWorld(base, materials, { carId, rivalCount }) {
     })
   );
 
-  const weather = addWeatherEffects(scene, { baseZ: 0, area: 140 });
+  const weather = addWeatherEffects(scene, { baseZ: 0, area: 220, particleCount: 180, maxHeight: 9 });
 
   // The lamp posts are modelled into the road tiles but carry no light of their own.
   const streetLights = createPointLightPool(scene, city.lampPosts, {
@@ -378,13 +382,14 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
   // ── Static world
   addGroundAndTerrain(scene, materials, { city: isCity });
   const curve = createTrackCurve();
-  const { roadWidth, finishLine } = addTrackMesh(scene, curve, materials);
+  const { roadWidth, finishLine } = addTrackMesh(scene, curve, materials, { isCity });
   addGuardrails(scene, curve, roadWidth, materials);
-  const streetLights = addStreetLights(scene, curve, roadWidth, materials);
+  // 40 poles cover the larger loop (instanced; the real-light pool stays at 4).
+  const streetLights = addStreetLights(scene, curve, roadWidth, materials, 40);
 
   // Two separate paths: the true centre line (lap timing, guardrail corridor) and the
   // weaving racing line (AI + minimap).
-  const centerPath = createTrackPath(sampleCenterline(curve, 128));
+  const centerPath = createTrackPath(sampleCenterline(curve, 256));
 
   // The surroundings are the scenario: a Kenney city grid, or the original tree ring.
   let cityStats = null;
@@ -394,7 +399,7 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
   } else {
     addBackgroundTrees(scene, materials);
   }
-  const racingWaypoints = buildRacingLine(curve, 96, roadWidth);
+  const racingWaypoints = buildRacingLine(curve, 160, roadWidth);
   const racingPath = createTrackPath(racingWaypoints);
   const waypointDebugGroup = addRacingLineDebug(scene, racingWaypoints, materials);
 
@@ -409,8 +414,17 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
   scene.add(car.group);
   camera.position.set(start.x - Math.sin(start.heading) * 9, 4, start.z - Math.cos(start.heading) * 9);
 
+  // The shadow camera covers ~90 m while the circuit spans ~200 m, so the shadow
+  // box follows the player just like it does in free roam.
+  function updateShadowFocus(focus) {
+    base.sun.position.set(focus.x + 24, 42, focus.z + 18);
+    base.sun.target.position.set(focus.x, 0, focus.z);
+    base.sun.target.updateMatrixWorld();
+  }
+  updateShadowFocus(car.group.position);
+
   // ── Rivals: staggered grid slots behind the player, alternating lanes
-  const laneOffsets = [1.5, -1.5, 0.6, -0.6];
+  const laneOffsets = [4.2, -4.2, 1.8, -1.8];
   const rivals = await Promise.all(
     RIVAL_CARS.slice(0, rivalCount).map(async (entry, i) => {
       // ~7 m between grid slots: at 0.028 the 4-metre cars overlapped each other.
@@ -420,7 +434,8 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
         carConfigOverride(entry, {
           // Rivals get lamps but no real-time lights — see Vehicle._buildRealtimeLights.
           lights: { realtime: false },
-          effects: { exhaustParticles: 24 },
+          // No exhaust particles on AI cars, so they stay crisp and opaque.
+          effects: { exhaustParticles: 0 },
         })
       );
       rival.resetTo(pose.x, pose.z, pose.heading);
@@ -434,7 +449,20 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
 
   // ── Props & weather
   const obstacles = await addTrackObstacles(scene, curve, roadWidth);
-  const weather = addWeatherEffects(scene, { baseZ: 10 });
+  const weather = addWeatherEffects(scene, {
+    baseZ: 10, area: 230, particleCount: 200, maxHeight: 9,
+  });
+
+  // Street-light pool plus the travelling shadow focus, in one controller.
+  const circuitLights = {
+    setEnabled: (next) => streetLights.setEnabled(next),
+    isEnabled: () => streetLights.isEnabled(),
+    update(frameDt, focus) {
+      streetLights.update(frameDt, focus);
+      if (focus) updateShadowFocus(focus);
+    },
+    group: streetLights.group,
+  };
 
   let lighting = 'night';
   function setLightingPreset(next) {
@@ -467,7 +495,7 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
     startPose: start,
     obstacles,
     waypointDebugGroup,
-    streetLightsController: streetLights,
+    streetLightsController: circuitLights,
     defaultLightingPreset: 'night',
     setLightingPreset,
     lightingPreset: () => lighting,

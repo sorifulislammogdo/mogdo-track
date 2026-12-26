@@ -1,4 +1,4 @@
-# Mogdo Track (মুক্ত ট্র্যাক) — Multi-Phase Feature Plan
+# Mogdo Track (মুগ্ধ ট্র্যাক) — Multi-Phase Feature Plan
 
 Owner: Soriful Islam Mogdo / Mogdo Studio · License: MIT only
 Scope for v0.1–v0.6: browser play and Netlify static hosting.

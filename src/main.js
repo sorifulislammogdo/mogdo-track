@@ -146,6 +146,7 @@ async function main() {
   const touch = createTouchControls(dom.touch, {
     onHorn: triggerHorn,
     onCamera: () => cameraController.cycleMode(),
+    onUnstuck: () => resetToTrack(),
   });
 
   // ── Summary modal
@@ -386,6 +387,7 @@ async function main() {
   settingsPanel = createSettingsPanel({ settings, records, onAction: handlePanelAction });
   document.getElementById('settings-toggle')?.addEventListener('click', () => settingsPanel.toggle());
   document.getElementById('perf-toggle')?.addEventListener('click', () => perf.toggle());
+  document.getElementById('unstuck-toggle')?.addEventListener('click', () => resetToTrack());
 
   // ── Initial application of settings
   applyLighting(settings.get('lighting'));
@@ -401,7 +403,7 @@ async function main() {
       const controlKeys = autopilot.update(dt, pressedKeys);
       car.update(dt, controlKeys);
       aiRivals.update(dt);
-      collisions.update();
+      collisions.update(dt);
       if (lap) lap.update(dt);
       if (route) route.update(dt);
 
@@ -544,7 +546,7 @@ async function main() {
       helpVisible = !helpVisible;
       dom.help.hidden = !helpVisible;
     }
-    if (wasPressed('Backspace')) resetToTrack();
+    if (wasPressed('Backspace') || wasPressed('KeyU')) resetToTrack();
   }
 
   /** Puts the vehicle back on the centre line (or the nearest street) facing forwards. */
@@ -628,7 +630,7 @@ async function main() {
 
   // Small debug handle; keeps the console useful without leaking globals everywhere.
   window.__race = { world, loop, renderer, car, lap, perf, collisions, freeRoam, route };
-  window.__mogdo = { settings, records, route, summary, settingsPanel, cameraController, applyLighting, applyQuality };
+  window.__mogdo = { settings, records, route, summary, settingsPanel, cameraController, applyLighting, applyQuality, touch, resetToTrack };
 }
 
 /** mm:ss for trip timers. */

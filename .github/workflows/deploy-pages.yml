@@ -30,6 +30,7 @@ jobs:
         run: |
           mkdir -p _site/assets/kenney_car-kit/Models
           cp index.html style.css README.md _site/
+          cp favicon.svg favicon-32x32.png apple-touch-icon.png icon-192.png _site/
           cp .nojekyll _site/
           cp -r src _site/
           cp -r "assets/kenney_car-kit/Models/GLB format" "_site/assets/kenney_car-kit/Models/GLB format"

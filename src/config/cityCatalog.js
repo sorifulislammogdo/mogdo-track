@@ -100,18 +100,18 @@ export const FREEROAM_LAYOUT = {
 
 export const CITY_LAYOUT = {
   /** Half-extent of the built-up area in metres, measured from the track centre. */
-  radiusX: 76,
-  radiusZ: 68,
+  radiusX: 160,
+  radiusZ: 144,
   /** Centre of the city grid (matches the track centre). */
   centerZ: 10,
-  /** Nothing at all within this distance of the centre line. */
-  trackClear: 10.5,
+  /** Nothing at all within this distance of the centre line (road half 7.5 + rail + tile). */
+  trackClear: 16,
   /** Pavement ring between `trackClear` and here; blocks start beyond it. */
-  sidewalk: 15,
+  sidewalk: 23,
   /** Every n-th grid line is a street. A value of 5 gives 4x4-cell blocks. */
   streetEvery: 5,
   /** Chance a non-street block cell becomes green space instead of a building. */
-  greenChance: 0.24,
+  greenChance: 0.22,
   /** Cells further than this from the track are thinned out to save triangles. */
-  falloffStart: 50,
+  falloffStart: 62,
 };

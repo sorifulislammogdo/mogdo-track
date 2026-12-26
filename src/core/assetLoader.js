@@ -42,6 +42,13 @@ function adoptSharedMaterial(root, kitKey) {
       shared.roughness = 0.62;
       shared.metalness = 0.05;
       shared.envMapIntensity = 0.6;
+      // Kit vehicles and buildings are solid. Force the shared material opaque so a
+      // stray alpha flag can never make a rival car look ghostly or semi-transparent.
+      shared.transparent = false;
+      shared.opacity = 1;
+      shared.depthWrite = true;
+      shared.alphaTest = 0;
+      shared.needsUpdate = true;
       if (shared.map) {
         // Palette atlas: nearest magnification keeps neighbouring swatches from bleeding.
         shared.map.magFilter = THREE.NearestFilter;
