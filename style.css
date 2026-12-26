@@ -1073,18 +1073,42 @@ kbd {
   .summary-card__stats dd { font-size: 15px; }
 }
 
+/* Portrait phones: stack the pedals in two rows so the console never reaches
+   across the steering pad. */
+@media (max-width: 720px) and (orientation: portrait) {
+  .touch__pedals { flex-wrap: wrap; justify-content: flex-end; max-width: 150px; }
+}
+
 /* Landscape phones: short height, wide width. */
 @media (max-height: 480px) and (orientation: landscape) {
+  /* Short landscape screens: a two-column HUD keeps the panel under about 170 px
+     tall so it never covers the steering pad at the bottom-left. */
   .hud {
-    width: 172px;
-    padding: 7px 10px 6px;
+    width: max-content;
+    max-width: calc(100vw - 116px);
+    display: grid;
+    grid-template-columns: 118px minmax(140px, 190px);
+    column-gap: 12px;
+    align-items: start;
+    padding: 6px 10px;
     left: max(8px, env(safe-area-inset-left, 0px));
     top: max(6px, env(safe-area-inset-top, 0px));
   }
+  .hud__speed { grid-column: 1; grid-row: 1; }
+  .hud__gauge { grid-column: 1; grid-row: 2; margin: 2px 0 6px; }
+  .hud > .hud__stats { grid-column: 1; grid-row: 3; }
+  .hud__route {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+    align-self: start;
+  }
+  .hud__actions { grid-column: 1 / -1; grid-row: 4; margin-top: 6px; }
   .hud__speed-value { font-size: 24px; }
   .hud__brand { display: none; }
   .chips { display: none; }
-  .hud__route { margin-top: 6px; padding-top: 6px; }
   .help { display: none !important; }
   .minimap {
     width: 96px;

@@ -8,18 +8,23 @@ Made and customized by **Soriful Islam Mogdo / Mogdo Studio** on top of the open
 
 [![Three.js](https://img.shields.io/badge/Three.js-r165-000000?style=flat&logo=three.js&logoColor=white)](https://threejs.org/)
 [![No build](https://img.shields.io/badge/build-none-brightgreen?style=flat)](#quick-start)
+[![Cloudflare Pages](https://img.shields.io/badge/Cloudflare%20Pages-live-F38020?style=flat&logo=cloudflare&logoColor=white)](https://mogdo-track.pages.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat)](#mit-licensing--attribution)
-[![Netlify ready](https://img.shields.io/badge/deploy-Netlify-00C7B7?style=flat&logo=netlify&logoColor=white)](#deploying-to-netlify)
 
-<img src="assets/image.png" alt="Mogdo Track — Three.js driving sandbox" width="760" />
+**▶ Play now: [mogdo-track.pages.dev](https://mogdo-track.pages.dev/)**
+
+<img src="assets/image.png" alt="Mogdo Track city circuit — 639 m city-corridor loop" width="760" />
+
+<img src="assets/circuit-map.png" alt="Mogdo Track City Circuit map — 639 m loop with six bus-stop lay-bys" width="620" />
 
 </div>
 
 ## About Mogdo Track
 
 **Mogdo Track (মুগ্ধ ট্র্যাক)** is a low-poly driving sandbox for desktop and mobile
-browsers. This phase focuses on browser playability, Netlify static hosting and
-rebranding. It runs as plain HTML, CSS and ES modules, and loads Three.js from a CDN
+browsers. The live site runs on Cloudflare Pages at
+[**https://mogdo-track.pages.dev/**](https://mogdo-track.pages.dev/); `netlify.toml`
+is kept as an alternative host. It runs as plain HTML, CSS and ES modules, and loads Three.js from a CDN
 through an import map. PWA features, service workers and APK wrappers are deliberately
 not part of this release and are planned for v1.0+.
 
@@ -32,7 +37,7 @@ not part of this release and are planned for v1.0+.
 - **AI traffic** with own models, lanes and rear-end detection; density is low / medium / high
 - **Lap timing** including sector checkpoints, track-limit detection, a stored best-time table and a **ghost** of your fastest lap
 - **Obstacles** (cones, crates, debris) that fly off and cost you momentum when you clip them
-- **Wide city-corridor circuit** (about 200 × 170 m): 15 m road, gentle sweeping bends, continuous guardrails with stop openings, smooth wall sliding (no bounce) and a quick Unstuck (`U` / HUD / touch button)
+- **Wide city-corridor circuit** (639 m lap, about 200 × 170 m): 15 m road, gentle sweeping bends, continuous guardrails with six bus-stop openings and lay-bys, smooth wall sliding (no bounce) and a quick Unstuck (`U` / HUD / touch button)
 - **Guardrails and building collision**, minimap with route stops and a waypoint arrow, live tuning panel
 - **Four lighting presets:** day, evening, night and load-shedding (street lamps off, headlights only)
 - **Procedural Web Audio:** engine, road, skid, brake cue, horn and double horn, with mute and volume control
@@ -156,13 +161,24 @@ then stand 8 cm proud, which reads as a kerb.
 
 The entire city costs **14 extra draw calls** — one InstancedMesh per model type.
 
-## Deploying to Netlify
+## Deploying
 
-Mogdo Track is a pure static site. `netlify.toml` sets the publish directory to the
-repository root, adds basic security headers and long cache headers for model and
-image assets. There is no build command, no service worker and no offline cache.
+### Cloudflare Pages (primary)
 
-**Option A — Git deploy (recommended):**
+The live site is **[https://mogdo-track.pages.dev/](https://mogdo-track.pages.dev/)**.
+Mogdo Track is a pure static site with no build step.
+
+1. In Cloudflare Pages: create a project and connect `sorifulislammogdo/mogdo-track`.
+2. Framework preset: **None**. Build command: leave empty. Output directory: `.`.
+3. Save and deploy. Every push to `main` publishes to https://mogdo-track.pages.dev/.
+
+`netlify.toml` sets the publish directory to the repository root, adds basic security
+headers and long cache headers for model and image assets. There is no build command,
+no service worker and no offline cache.
+
+### Netlify (alternative)
+
+**Option A — Git deploy:**
 
 1. In Netlify: **Add new site → Import an existing project** → pick this repository.
 2. Build command: leave empty. Publish directory: `.` (already set in `netlify.toml`).
@@ -203,7 +219,7 @@ src/
 ├── scene/
 │   ├── createScene.js          Assembles the world per game mode
 │   ├── city.js                 City grid, street auto-tiling, building collision
-│   ├── track.js                Road surface, kerbs, guardrails (all instanced)
+│   ├── track.js                Road surface, kerbs, wall guardrails, stop openings
 │   ├── materials.js            Shared materials
 │   └── …                       Terrain, lighting, props, weather
 └── ui/
