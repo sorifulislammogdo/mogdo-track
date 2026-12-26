@@ -60,6 +60,16 @@ canvas { display: block; width: 100%; height: 100%; }
   padding: 12px 14px 10px;
 }
 
+.hud__brand {
+  margin: 0 0 8px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.hud__brand span { color: var(--text-dim); text-transform: none; }
+
 .hud__speed {
   display: flex;
   align-items: baseline;
@@ -281,6 +291,13 @@ kbd {
   color: transparent;
 }
 .start__brand p { margin: 8px 0 0; color: var(--text-dim); font-size: 13px; max-width: 48ch; }
+.start__brand .start__brand-bn {
+  margin: 4px 0 0;
+  font-size: clamp(14px, 1.6vw, 18px);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--accent);
+}
 
 .start__badges { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
 .start__badges li {

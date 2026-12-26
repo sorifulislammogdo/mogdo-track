@@ -259,7 +259,7 @@ function formatClock(seconds) {
 }
 
 main().catch((err) => {
-  console.error('Failed to start RaceTrack:', err);
+  console.error('Failed to start Mogdo Track:', err);
   const status = document.getElementById('start-status');
-  if (status) status.textContent = `Start fehlgeschlagen: ${err.message}`;
+  if (status) status.textContent = `Start failed: ${err.message}`;
 });
