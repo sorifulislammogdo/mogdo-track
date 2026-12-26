@@ -18,7 +18,7 @@ const OWNED = new Set([
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'Space', 'Backspace',
   'KeyW', 'KeyA', 'KeyS', 'KeyD',
-  'KeyC', 'KeyE', 'KeyF', 'KeyG', 'KeyH', 'KeyL', 'KeyM', 'KeyN', 'KeyO', 'KeyP', 'KeyQ', 'KeyR', 'KeyT', 'KeyU', 'KeyV', 'KeyX',
+  'KeyC', 'KeyE', 'KeyF', 'KeyG', 'KeyH', 'KeyL', 'KeyM', 'KeyN', 'KeyO', 'KeyP', 'KeyQ', 'KeyR', 'KeyT', 'KeyU', 'KeyV', 'KeyX', 'KeyY',
 ]);
 
 let enabled = true;

@@ -10,9 +10,9 @@ const PLAY_MODES = ['free', 'route'];
 
 /** Upper bounds used to normalise the stat bars; a little above the fastest car. */
 const STAT_RANGE = {
-  maxSpeed: 30,
-  accelRate: 19,
-  gripLimit: 18,
+  maxSpeed: 42,
+  accelRate: 24,
+  gripLimit: 20,
 };
 
 /**
@@ -116,9 +116,9 @@ export function createStartOverlay(root, { settings, records } = {}) {
 
     const dynamics = entry.dynamics ?? {};
     const shown = {
-      maxSpeed: `${Math.round((dynamics.maxSpeed ?? 18) * 3.6)} km/h`,
-      accelRate: `${(dynamics.accelRate ?? 11).toFixed(1)} m/s²`,
-      gripLimit: (dynamics.gripLimit ?? 12).toFixed(1),
+      maxSpeed: `${Math.round((dynamics.maxSpeed ?? 25) * 3.6)} km/h`,
+      accelRate: `${(dynamics.accelRate ?? 13.5).toFixed(1)} m/s²`,
+      gripLimit: (dynamics.gripLimit ?? 14).toFixed(1),
     };
     for (const [key, bar] of bars) {
       const raw = dynamics[key] ?? 0;

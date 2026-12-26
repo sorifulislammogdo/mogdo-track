@@ -14,13 +14,14 @@ import { createSoundController } from './core/soundController.js';
 import { createTuningPanel } from './core/tuningPanel.js';
 import { createWaypointDebugController } from './core/waypointDebugController.js';
 import { createRouteController } from './core/routeController.js';
+import { createStandings } from './core/standings.js';
 import { clearModelCache } from './core/assetLoader.js';
 import { createSettings, isLowEndDevice, isTouchDevice } from './core/settings.js';
 import { createRecords } from './core/records.js';
 import { createScene, LIGHTING_PRESETS } from './scene/createScene.js';
 import { addRouteMarkers } from './scene/routeMarkers.js';
 import { t, setLanguage, applyI18n } from './config/i18n.js';
-import { createHud, createPerfOverlay, createToast } from './ui/hud.js';
+import { createHud, createPerfOverlay, createToast, createStandingsHud } from './ui/hud.js';
 import { createStartOverlay } from './ui/startOverlay.js';
 import { createTouchControls } from './ui/touchControls.js';
 import { createSettingsPanel } from './ui/settingsPanel.js';
@@ -88,6 +89,8 @@ async function main() {
   const cameraController = createCameraController(camera, renderer.domElement, car);
   const autopilot = createAutopilotController(car, world.racingPath);
   const aiRivals = createAIRivalsController(rivals, world.racingPath, car);
+  const standings = createStandings({ path: world.racingPath, aiRivals, car });
+  const standingsHud = createStandingsHud(document.getElementById('standings'));
   // No start/finish gate in free roam or on the bus route, so nothing to time there.
   const lap = (!freeRoam && !isRoute)
     ? createLapController(car, world.finishLine, world.centerPath, { trackWidth: world.roadWidth })
@@ -139,6 +142,8 @@ async function main() {
   let topSpeedKmh = 0;
   let driveSeconds = 0;
   let lowEnd = qualityIsLow();
+  let raining = false;
+  let standingsVisible = false;
   let lastControlKeys = pressedKeys;
   let settingsPanel = null;
 
@@ -157,14 +162,24 @@ async function main() {
 
   // ── Lighting / quality / traffic / audio side effects
   function applyLighting(next, announce = false) {
-    const key = next === 'auto'
-      ? world.defaultLightingPreset
-      : (LIGHTING_PRESETS.includes(next) ? next : world.defaultLightingPreset);
-    preset = world.setLightingPreset(key);
+    // "auto" runs the smooth day <-> night cycle; any fixed preset holds that look.
+    const target = next === 'auto'
+      ? 'auto'
+      : (LIGHTING_PRESETS.includes(next) ? next : 'auto');
+    preset = world.setLightingPreset(target);
     renderer.toneMappingExposure = world.exposure();
     lightsOn = preset !== 'day';
     car.setLightSystemEnabled(lightsOn);
-    if (announce) toast.show(t('toast.lighting', { name: t(`lighting.${preset}`) }), '', 1800);
+    if (announce) {
+      const name = target === 'auto' ? t('lighting.auto') : t(`lighting.${preset}`);
+      toast.show(t('toast.lighting', { name }), '', 1800);
+    }
+  }
+
+  function applyWeather(announce = false) {
+    raining = settings.get('weather') === 'rain';
+    world.setRain?.(raining);
+    if (announce) toast.show(t(raining ? 'toast.rainOn' : 'toast.rainOff'), '', 2200);
   }
 
   function applyShadows(enabled) {
@@ -237,6 +252,7 @@ async function main() {
       sound.setMuted(settings.get('muted'));
       sound.setVolume(settings.get('volume'));
       applyLighting(settings.get('lighting'));
+      applyWeather(false);
       applyTouchControls();
       applyQuality(false);
       applyTraffic();
@@ -253,6 +269,7 @@ async function main() {
     if (key === 'muted') sound.setMuted(settings.get('muted'));
     if (key === 'volume') sound.setVolume(settings.get('volume'));
     if (key === 'lighting') applyLighting(settings.get('lighting'), true);
+    if (key === 'weather') applyWeather(true);
     if (key === 'quality') applyQuality(true);
     if (key === 'traffic') applyTraffic();
     if (key === 'touchControls') applyTouchControls();
@@ -385,12 +402,10 @@ async function main() {
   }
 
   settingsPanel = createSettingsPanel({ settings, records, onAction: handlePanelAction });
-  document.getElementById('settings-toggle')?.addEventListener('click', () => settingsPanel.toggle());
-  document.getElementById('perf-toggle')?.addEventListener('click', () => perf.toggle());
-  document.getElementById('unstuck-toggle')?.addEventListener('click', () => resetToTrack());
 
   // ── Initial application of settings
   applyLighting(settings.get('lighting'));
+  applyWeather(false);
   applyQuality(false);
   applyTouchControls();
 
@@ -418,11 +433,28 @@ async function main() {
     onRender(frameDt) {
       handleToggles();
 
+      if (standings.update(frameDt)) standingsHud.update(standings.list());
+      const showStandings = aiRivals.isEnabled() && aiRivals.activeCount() > 0;
+      if (showStandings !== standingsVisible) {
+        standingsVisible = showStandings;
+        standingsHud.setVisible(showStandings);
+      }
+
       cameraController.update(frameDt);
       car.updateVisuals(frameDt);
       aiRivals.updateVisuals(frameDt);
       collisions.updateProps(frameDt);
-      world.updateWeather(frameDt);
+      world.updateWeather(frameDt, car.group.position);
+      const cycleKey = world.updateDayCycle(frameDt);
+      if (cycleKey) {
+        preset = cycleKey;
+        renderer.toneMappingExposure = world.exposure();
+        const wantLights = cycleKey !== 'day';
+        if (wantLights !== lightsOn) {
+          lightsOn = wantLights;
+          car.setLightSystemEnabled(lightsOn);
+        }
+      }
       world.streetLightsController.update(frameDt, car.group.position);
       ghost?.update(frameDt);
       minimap.update(frameDt);
@@ -503,6 +535,7 @@ async function main() {
         racingLine: minimap.isRacingLineVisible(),
         lights: lightsOn,
         preset,
+        rain: raining,
         sound: sound.isReady(),
         tuning: tuning.isVisible(),
         lowEnd,
@@ -532,6 +565,9 @@ async function main() {
       const index = LIGHTING_PRESETS.indexOf(preset);
       const next = LIGHTING_PRESETS[(index + 1) % LIGHTING_PRESETS.length];
       applyLighting(next, true);
+    }
+    if (wasPressed('KeyY')) {
+      settings.set('weather', settings.get('weather') === 'rain' ? 'clear' : 'rain');
     }
     if (wasPressed('KeyP')) autopilot.toggle();
     if (wasPressed('KeyO')) aiRivals.setEnabled(!aiRivals.isEnabled());
@@ -629,7 +665,7 @@ async function main() {
   });
 
   // Small debug handle; keeps the console useful without leaking globals everywhere.
-  window.__race = { world, loop, renderer, car, lap, perf, collisions, freeRoam, route };
+  window.__race = { world, loop, renderer, car, lap, perf, collisions, freeRoam, route, standings };
   window.__mogdo = { settings, records, route, summary, settingsPanel, cameraController, applyLighting, applyQuality, touch, resetToTrack };
 }
 

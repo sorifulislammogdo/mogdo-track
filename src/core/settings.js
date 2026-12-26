@@ -16,6 +16,7 @@ export const SETTING_DEFAULTS = {
   quality: 'auto',        // auto | low | high
   traffic: 'auto',        // auto | low | medium | high
   lighting: 'auto',       // auto | day | evening | night | loadshedding
+  weather: 'clear',       // clear | rain
   touchControls: 'auto',  // auto | on | off
   playMode: 'free',       // free | route
 };
@@ -25,6 +26,7 @@ const ALLOWED = {
   quality: ['auto', 'low', 'high'],
   traffic: ['auto', 'low', 'medium', 'high'],
   lighting: ['auto', 'day', 'evening', 'night', 'loadshedding'],
+  weather: ['clear', 'rain'],
   touchControls: ['auto', 'on', 'off'],
   playMode: ['free', 'route'],
 };

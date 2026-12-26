@@ -116,6 +116,7 @@ export default class Vehicle {
     this._drls = [];
     this._headlightBeams = [];
     this._headlightTargets = [];
+    this._beamCones = [];
     this._rearGlow = null;
     this._hmsl = null;
     this._reverseLight = null;
@@ -366,17 +367,39 @@ export default class Vehicle {
    * costing shader work).
    */
   _buildRealtimeLights() {
+    // Wide, long, bright spots so the road ahead is readable at night and in rain.
+    const coneLength = 18;
+    const coneGeometry = new THREE.ConeGeometry(3.6, coneLength, 18, 1, true);
+    coneGeometry.translate(0, -coneLength / 2, 0);
+    const coneMaterial = new THREE.MeshBasicMaterial({
+      color: 0xfff0c0,
+      transparent: true,
+      opacity: 0.12,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
     for (let i = 0; i < 2; i++) {
       const target = new THREE.Object3D();
       this.bodyPivot.add(target);
       this._headlightTargets.push(target);
 
-      const beam = new THREE.SpotLight(0xfff7d0, 5.4, 70, THREE.MathUtils.degToRad(26), 0.35, 1.1);
+      const beam = new THREE.SpotLight(0xfff7d0, 15, 95, THREE.MathUtils.degToRad(34), 0.45, 1.0);
       beam.castShadow = false;
       beam.target = target;
       beam.userData.onIntensity = beam.intensity;
       this.bodyPivot.add(beam);
       this._headlightBeams.push(beam);
+
+      // Visible light cone in front of each lamp (the spot itself is invisible).
+      const cone = new THREE.Mesh(coneGeometry, coneMaterial);
+      cone.rotation.x = -Math.PI / 2;
+      cone.renderOrder = 2;
+      cone.castShadow = false;
+      cone.receiveShadow = false;
+      this.bodyPivot.add(cone);
+      this._beamCones.push(cone);
     }
 
     this._rearGlow = new THREE.PointLight(0xff2200, 0.9, 7, 2);
@@ -479,7 +502,8 @@ export default class Vehicle {
     this._drls.forEach((l, i) => l.position.set(side(i), fy - 0.14, fz));
     this._tailLamps.forEach((l, i) => l.position.set(sideR(i), ry, rz));
     this._headlightBeams.forEach((b, i) => b.position.set(side(i), fy, fz + 0.05));
-    this._headlightTargets.forEach((tg, i) => tg.position.set(side(i) * 0.6, fy * 0.6, fz + 14));
+    this._beamCones.forEach((cone, i) => cone.position.set(side(i), fy, fz + 0.05));
+    this._headlightTargets.forEach((tg, i) => tg.position.set(side(i) * 0.5, Math.max(0.2, fy * 0.45), fz + 18));
     if (this._hmsl) this._hmsl.position.set(0, Math.min(ry + 0.45, fit.topY - 0.05), rz + 0.02);
     if (this._reverseLight) this._reverseLight.position.set(0, ry - 0.1, rz + 0.01);
     if (this._rearGlow) this._rearGlow.position.set(0, ry, rz - 0.1);
@@ -503,6 +527,7 @@ export default class Vehicle {
       beam.intensity = on ? beam.userData.onIntensity : 0;
       beam.visible = on;
     }
+    for (const cone of this._beamCones) cone.visible = on;
     if (this._rearGlow) {
       this._rearGlow.intensity = on ? this._rearGlow.userData.onIntensity : 0;
       this._rearGlow.visible = on;

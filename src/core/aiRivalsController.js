@@ -2,10 +2,10 @@ import { createPathDriver } from './pathDriver.js';
 import { createResult } from './trackPath.js';
 
 /** Distinct lanes so the field does not drive in single file. */
-const LANES = [4.2, -4.2, 1.8, -1.8];
+const LANES = [5.4, 2.7, -2.7, -5.4, 5.4, 2.7, -2.7, -5.4];
 
-/** Traffic density -> number of active rivals. */
-export const TRAFFIC_COUNTS = { low: 1, medium: 2, high: 4 };
+/** Traffic density -> number of active rivals (7-8 AI vehicles on the circuit). */
+export const TRAFFIC_COUNTS = { low: 7, medium: 7, high: 8 };
 
 /**
  * Drives every rival with the shared pure-pursuit driver, plus a one-dimensional

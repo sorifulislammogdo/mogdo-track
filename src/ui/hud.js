@@ -58,6 +58,7 @@ export function createHud(root) {
     ['lights', 'chip.lightsOn'],
     ['weather', 'chip.presetNight'],
     ['sound', 'chip.soundOn'],
+    ['rain', 'chip.rainOn'],
     ['tune', 'chip.tune'],
     ['lowEnd', 'chip.lowEnd'],
   ];
@@ -162,6 +163,7 @@ export function createHud(root) {
     setChip('lights', state.lights, t(state.lights ? 'chip.lightsOn' : 'chip.lightsOff'));
     setChip('weather', state.preset !== 'day', t(PRESET_CHIP_KEY[state.preset] ?? 'chip.presetNight'));
     setChip('sound', state.sound, t(state.sound ? 'chip.soundOn' : 'chip.soundOff'));
+    setChip('rain', state.rain, t(state.rain ? 'chip.rainOn' : 'chip.rainOff'));
     setChip('tune', state.tuning);
     setChip('lowEnd', !!state.lowEnd);
 
@@ -213,6 +215,47 @@ export function createHud(root) {
     },
     show() { root.hidden = false; },
     hide() { root.hidden = true; },
+  };
+}
+
+/**
+ * Live standings board: one row per active vehicle, ordered by race distance.
+ * Rows are created once and only their text changes, so the 4 Hz update is cheap.
+ */
+export function createStandingsHud(root) {
+  const list = root.querySelector('#standings-list');
+  const rows = [];
+  for (let i = 0; i < 9; i++) {
+    const li = document.createElement('li');
+    li.className = 'standings__row';
+    li.hidden = true;
+    const pos = document.createElement('span');
+    pos.className = 'standings__pos';
+    const name = document.createElement('span');
+    name.className = 'standings__name';
+    li.append(pos, name);
+    list.appendChild(li);
+    rows.push({ li, pos, name });
+  }
+
+  function update(entries) {
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const entry = entries[i];
+      if (!entry) {
+        row.li.hidden = true;
+        continue;
+      }
+      row.li.hidden = false;
+      row.pos.textContent = String(entry.position);
+      row.name.textContent = entry.isPlayer ? t('standings.you') : entry.name;
+      row.li.classList.toggle('is-player', !!entry.isPlayer);
+    }
+  }
+
+  return {
+    update,
+    setVisible(next) { root.hidden = !next; },
   };
 }
 

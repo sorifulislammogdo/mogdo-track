@@ -160,12 +160,25 @@ export async function addCity(scene, centerPath, options = {}) {
       continue;
     }
 
-    if (cell.inside) {
-      cell.type = 'park';
-      continue;
-    }
     if (cell.distance < layout.sidewalk) {
       cell.type = 'sidewalk';
+      continue;
+    }
+
+    if (cell.inside) {
+      // Inner city: a central plaza, a real street grid and mixed blocks instead of
+      // one empty forest inside the loop.
+      const r = Math.hypot(cell.x, cell.z - centerZ);
+      if (r < TILE * 1.6) {
+        cell.type = 'plaza';
+        continue;
+      }
+      if (onStreet) {
+        cell.type = 'street';
+        continue;
+      }
+      const roll = hash2(cell.gx * 53, cell.gz * 71);
+      cell.type = roll < 0.2 ? 'park' : 'block';
       continue;
     }
     cell.type = onStreet ? 'street' : 'block';
@@ -181,14 +194,24 @@ export async function addCity(scene, centerPath, options = {}) {
   }
   if (fountainCell) fountainCell.type = 'fountain';
 
-  // Landmark plazas along the city route: a fountain square on alternating sides at
-  // three points of the loop, so the drive has recognisable places, not only blocks.
+  // The exact centre of the loop becomes the main fountain square.
+  if (!freeRoam) {
+    const center = cells.get(key(0, 0));
+    if (center && (center.type === 'plaza' || center.type === 'park' || center.type === 'block')) {
+      center.type = 'fountain';
+    }
+  }
+
+  // Landmark plazas along the city route: fountains, paved tree plazas and parks on
+  // alternating sides at six points of the loop, so the drive has recognisable
+  // places, not only bare blocks.
   if (!freeRoam) {
     const total = centerPath.totalLength;
     const probe = { x: 0, z: 0, s: 0 };
     const before = { x: 0, z: 0, s: 0 };
     const after = { x: 0, z: 0, s: 0 };
-    const landmarkFractions = [0.28, 0.52, 0.76];
+    const landmarkFractions = [0.10, 0.24, 0.38, 0.55, 0.70, 0.86];
+    const landmarkKinds = ['fountain', 'plaza', 'park', 'fountain', 'plaza', 'park'];
     for (let i = 0; i < landmarkFractions.length; i++) {
       const s = landmarkFractions[i] * total;
       centerPath.sample(s, probe);
@@ -198,7 +221,7 @@ export async function addCity(scene, centerPath, options = {}) {
       let tz = after.z - before.z;
       const len = Math.hypot(tx, tz) || 1;
       tx /= len; tz /= len;
-      const side = i === 1 ? -1 : 1;
+      const side = i % 2 === 1 ? -1 : 1;
       const reach = layout.sidewalk + 16;
       // Right-hand normal is (-tz, tx).
       const px = probe.x + -tz * side * reach;
@@ -210,7 +233,20 @@ export async function addCity(scene, centerPath, options = {}) {
         const d = (cell.x - px) ** 2 + (cell.z - pz) ** 2;
         if (d < bestD) { bestD = d; best = cell; }
       }
-      if (best && bestD < (TILE * 3) ** 2) best.type = 'fountain';
+      if (best && bestD < (TILE * 3) ** 2) {
+        const kind = landmarkKinds[i % landmarkKinds.length];
+        best.type = kind;
+        if (kind === 'plaza') {
+          // A small paved square: three-by-three cells around the plaza.
+          for (let ox = -1; ox <= 1; ox++) {
+            for (let oz = -1; oz <= 1; oz++) {
+              if (!ox && !oz) continue;
+              const neighbour = cells.get(key(best.gx + ox, best.gz + oz));
+              if (neighbour && neighbour.type === 'block') neighbour.type = 'plaza';
+            }
+          }
+        }
+      }
     }
   }
 
@@ -239,6 +275,16 @@ export async function addCity(scene, centerPath, options = {}) {
 
     if (cell.type === 'fountain') {
       push(GROUND.fountain, base);
+      stats.park++;
+      continue;
+    }
+
+    if (cell.type === 'plaza') {
+      const roll = hash2(cell.gx * 11, cell.gz * 23);
+      const turn = Math.floor(hash2(cell.gx * 5, cell.gz * 9) * 4) * Math.PI * 0.5;
+      if (roll < 0.34) push('grass-trees-tall', { ...base, rotationY: turn });
+      else if (roll < 0.52) push('grass-trees', { ...base, rotationY: turn });
+      else push(GROUND.pavement, base);
       stats.park++;
       continue;
     }

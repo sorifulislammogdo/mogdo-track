@@ -18,28 +18,28 @@ export const PLAYABLE_CARS = [
     name: 'Sedan',
     klass: 'Street',
     bodyLength: 4.0,
-    dynamics: { maxSpeed: 18, accelRate: 11, gripLimit: 12, maxSteerDeg: 32 },
+    dynamics: { maxSpeed: 25, accelRate: 13.5, gripLimit: 14, maxSteerDeg: 32 },
   },
   {
     id: 'sedan-sports',
     name: 'Sedan Sport',
     klass: 'Sport',
     bodyLength: 4.1,
-    dynamics: { maxSpeed: 21, accelRate: 13, gripLimit: 13.5, maxSteerDeg: 31 },
+    dynamics: { maxSpeed: 29.5, accelRate: 16, gripLimit: 15.5, maxSteerDeg: 31 },
   },
   {
     id: 'hatchback-sports',
     name: 'Hot Hatch',
     klass: 'Sport',
     bodyLength: 3.7,
-    dynamics: { maxSpeed: 20, accelRate: 13.5, gripLimit: 13, maxSteerDeg: 34 },
+    dynamics: { maxSpeed: 28, accelRate: 16.5, gripLimit: 15, maxSteerDeg: 34 },
   },
   {
     id: 'race',
     name: 'GT Racer',
     klass: 'Racing',
     bodyLength: 4.3,
-    dynamics: { maxSpeed: 26, accelRate: 16, gripLimit: 16, maxSteerDeg: 30, slipFactor: 0.22 },
+    dynamics: { maxSpeed: 36, accelRate: 20, gripLimit: 18, maxSteerDeg: 30, slipFactor: 0.22 },
     suspension: { spring: 36, travel: 0.05 },
   },
   {
@@ -47,7 +47,7 @@ export const PLAYABLE_CARS = [
     name: 'Concept X',
     klass: 'Racing',
     bodyLength: 4.4,
-    dynamics: { maxSpeed: 28, accelRate: 17.5, gripLimit: 17, maxSteerDeg: 28, slipFactor: 0.14 },
+    dynamics: { maxSpeed: 39, accelRate: 22, gripLimit: 19, maxSteerDeg: 28, slipFactor: 0.14 },
     suspension: { spring: 40, travel: 0.04 },
   },
   {
@@ -55,7 +55,7 @@ export const PLAYABLE_CARS = [
     name: 'Kart',
     klass: 'Kart',
     bodyLength: 2.3,
-    dynamics: { maxSpeed: 15, accelRate: 15, gripLimit: 15, maxSteerDeg: 40, slipFactor: 0.26 },
+    dynamics: { maxSpeed: 21, accelRate: 17.5, gripLimit: 16.5, maxSteerDeg: 40, slipFactor: 0.26 },
     suspension: { spring: 44, travel: 0.03 },
   },
   {
@@ -63,21 +63,21 @@ export const PLAYABLE_CARS = [
     name: 'Police',
     klass: 'Emergency',
     bodyLength: 4.2,
-    dynamics: { maxSpeed: 20, accelRate: 12, gripLimit: 12.5, maxSteerDeg: 31 },
+    dynamics: { maxSpeed: 28, accelRate: 15, gripLimit: 14.5, maxSteerDeg: 31 },
   },
   {
     id: 'taxi',
     name: 'Taxi',
     klass: 'Street',
     bodyLength: 4.1,
-    dynamics: { maxSpeed: 17, accelRate: 10, gripLimit: 11.5, maxSteerDeg: 32 },
+    dynamics: { maxSpeed: 24, accelRate: 12.5, gripLimit: 13.5, maxSteerDeg: 32 },
   },
   {
     id: 'suv',
     name: 'SUV',
     klass: 'Off-road',
     bodyLength: 4.4,
-    dynamics: { maxSpeed: 17, accelRate: 10, gripLimit: 10, maxSteerDeg: 33 },
+    dynamics: { maxSpeed: 24, accelRate: 12.5, gripLimit: 12, maxSteerDeg: 33 },
     suspension: { spring: 22, travel: 0.12 },
   },
   {
@@ -85,7 +85,7 @@ export const PLAYABLE_CARS = [
     name: 'SUV Luxury',
     klass: 'Off-road',
     bodyLength: 4.6,
-    dynamics: { maxSpeed: 18.5, accelRate: 11, gripLimit: 10.5, maxSteerDeg: 32 },
+    dynamics: { maxSpeed: 26, accelRate: 13.5, gripLimit: 12.5, maxSteerDeg: 32 },
     suspension: { spring: 24, travel: 0.11 },
   },
   {
@@ -93,7 +93,7 @@ export const PLAYABLE_CARS = [
     name: 'Van',
     klass: 'Utility',
     bodyLength: 4.5,
-    dynamics: { maxSpeed: 15.5, accelRate: 8.5, gripLimit: 9, maxSteerDeg: 30 },
+    dynamics: { maxSpeed: 22, accelRate: 10.5, gripLimit: 11, maxSteerDeg: 30 },
     suspension: { spring: 20, travel: 0.13 },
   },
   {
@@ -101,7 +101,7 @@ export const PLAYABLE_CARS = [
     name: 'Truck',
     klass: 'Utility',
     bodyLength: 5.2,
-    dynamics: { maxSpeed: 14, accelRate: 7.5, gripLimit: 8.5, maxSteerDeg: 28 },
+    dynamics: { maxSpeed: 19.5, accelRate: 9.5, gripLimit: 10, maxSteerDeg: 28 },
     suspension: { spring: 18, travel: 0.14 },
   },
   {
@@ -109,7 +109,7 @@ export const PLAYABLE_CARS = [
     name: 'Firetruck',
     klass: 'Emergency',
     bodyLength: 5.6,
-    dynamics: { maxSpeed: 13.5, accelRate: 7, gripLimit: 8, maxSteerDeg: 27 },
+    dynamics: { maxSpeed: 19, accelRate: 8.5, gripLimit: 9.5, maxSteerDeg: 27 },
     suspension: { spring: 18, travel: 0.14 },
   },
   {
@@ -117,7 +117,7 @@ export const PLAYABLE_CARS = [
     name: 'Tractor',
     klass: 'Novelty',
     bodyLength: 3.6,
-    dynamics: { maxSpeed: 9, accelRate: 6, gripLimit: 8, maxSteerDeg: 38 },
+    dynamics: { maxSpeed: 12.5, accelRate: 7.5, gripLimit: 9.5, maxSteerDeg: 38 },
     suspension: { spring: 16, travel: 0.16 },
   },
   // Bus / coach presets for the stop-to-stop route: long wheelbase, heavy body,
@@ -130,8 +130,8 @@ export const PLAYABLE_CARS = [
     geometry: { wheelBase: 4.2, trackWidth: 2.1, cgHeight: 1.05 },
     seats: 36,
     dynamics: {
-      maxSpeed: 13.5, reverseSpeed: 4.5, accelRate: 5.4, brakeRate: 13, engineBrake: 3,
-      handbrakeRate: 20, maxSteerDeg: 30, steerSpeed: 2.3, gripLimit: 7.5, slipFactor: 0.09,
+      maxSpeed: 18, reverseSpeed: 5, accelRate: 6.5, brakeRate: 15, engineBrake: 3.2,
+      handbrakeRate: 21, maxSteerDeg: 30, steerSpeed: 2.3, gripLimit: 8.5, slipFactor: 0.09,
     },
     suspension: { spring: 18, travel: 0.14 },
   },
@@ -143,19 +143,28 @@ export const PLAYABLE_CARS = [
     geometry: { wheelBase: 3.2, trackWidth: 1.85, cgHeight: 0.85 },
     seats: 22,
     dynamics: {
-      maxSpeed: 15.5, reverseSpeed: 5, accelRate: 6.8, brakeRate: 15, engineBrake: 3.2,
-      handbrakeRate: 22, maxSteerDeg: 32, steerSpeed: 2.8, gripLimit: 8.5, slipFactor: 0.12,
+      maxSpeed: 21.5, reverseSpeed: 6, accelRate: 8.5, brakeRate: 17, engineBrake: 3.4,
+      handbrakeRate: 23, maxSteerDeg: 32, steerSpeed: 2.8, gripLimit: 9.5, slipFactor: 0.12,
     },
     suspension: { spring: 22, travel: 0.12 },
   },
 ];
 
-/** AI opponents. `pace` is the fraction of their own top speed they aim for. */
+/**
+ * AI opponents. `pace` is the fraction of their own top speed they aim for.
+ *
+ * Rival top speeds sit around the old 65 km/h player ceiling (16-20 m/s), so they
+ * lead at part throttle while the faster player cars can pass them at full throttle.
+ */
 export const RIVAL_CARS = [
-  { id: 'police', name: 'Police', pace: 0.74, dynamics: { maxSpeed: 19.5 } },
-  { id: 'race', name: 'GT Racer', pace: 0.7, dynamics: { maxSpeed: 22 } },
-  { id: 'taxi', name: 'Taxi', pace: 0.68, dynamics: { maxSpeed: 17.5 } },
-  { id: 'delivery', name: 'Delivery', pace: 0.64, dynamics: { maxSpeed: 16 } },
+  { id: 'police', name: 'Police', pace: 0.86, dynamics: { maxSpeed: 19.5, accelRate: 13 } },
+  { id: 'race', name: 'GT Racer', pace: 0.88, dynamics: { maxSpeed: 20, accelRate: 15 } },
+  { id: 'race-future', name: 'Concept X', pace: 0.9, dynamics: { maxSpeed: 19, accelRate: 15 } },
+  { id: 'hatchback-sports', name: 'Hot Hatch', pace: 0.84, dynamics: { maxSpeed: 18.5, accelRate: 13.5 } },
+  { id: 'taxi', name: 'Taxi', pace: 0.82, dynamics: { maxSpeed: 18, accelRate: 11.5 } },
+  { id: 'suv', name: 'SUV', pace: 0.8, dynamics: { maxSpeed: 17.5, accelRate: 10.5 } },
+  { id: 'delivery', name: 'Mini Bus', pace: 0.78, dynamics: { maxSpeed: 17, accelRate: 10 } },
+  { id: 'van', name: 'Van', pace: 0.76, dynamics: { maxSpeed: 16.5, accelRate: 9.5 } },
 ];
 
 /** Trackside props, also from the kit. `radius` drives collision. */

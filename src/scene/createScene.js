@@ -94,6 +94,130 @@ const COUNTRY_PRESETS = {
   },
 };
 
+/**
+ * Automatic day <-> night cycle (used when the lighting setting is "auto").
+ *
+ * `CYCLE_STOPS` holds [phase, preset] pairs between phase 0 and 1. Phase 0 starts in
+ * daylight; the cycle moves through evening to night, then back through dawn to day.
+ * Colours and light intensities are blended between the neighbouring presets, so the
+ * change is smooth instead of a hard cut.
+ */
+const DAY_CYCLE_SECONDS = 150;
+const CYCLE_STOPS = [
+  [0.00, 'day'], [0.22, 'day'], [0.34, 'evening'], [0.42, 'evening'],
+  [0.50, 'night'], [0.68, 'night'], [0.76, 'evening'], [0.84, 'evening'], [1.00, 'day'],
+];
+
+function mixHex(a, b, t) {
+  const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+  const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+  const r = Math.round(ar + (br - ar) * t);
+  const g = Math.round(ag + (bg - ag) * t);
+  const bl = Math.round(ab + (bb - ab) * t);
+  return (r << 16) | (g << 8) | bl;
+}
+
+const mixNum = (a, b, t) => a + (b - a) * t;
+
+function mixProfiles(a, b, t) {
+  return {
+    background: mixHex(a.background, b.background, t),
+    fogColor: mixHex(a.fogColor, b.fogColor, t),
+    fogNear: mixNum(a.fogNear, b.fogNear, t),
+    fogFar: mixNum(a.fogFar, b.fogFar, t),
+    hemiSky: mixHex(a.hemiSky, b.hemiSky, t),
+    hemiGround: mixHex(a.hemiGround, b.hemiGround, t),
+    hemiIntensity: mixNum(a.hemiIntensity, b.hemiIntensity, t),
+    sunColor: mixHex(a.sunColor, b.sunColor, t),
+    sunIntensity: mixNum(a.sunIntensity, b.sunIntensity, t),
+    sunPos: a.sunPos.map((value, index) => mixNum(value, b.sunPos[index], t)),
+    ambientColor: mixHex(a.ambientColor, b.ambientColor, t),
+    ambientIntensity: mixNum(a.ambientIntensity, b.ambientIntensity, t),
+    exposure: mixNum(a.exposure, b.exposure, t),
+    streetLights: t < 0.5 ? a.streetLights : b.streetLights,
+    materialMode: t < 0.5 ? a.materialMode : b.materialMode,
+    weatherDark: t < 0.5 ? a.weatherDark : b.weatherDark,
+  };
+}
+
+function cycleKeyAt(phase) {
+  if (phase < 0.28) return 'day';
+  if (phase < 0.46) return 'evening';
+  if (phase < 0.72) return 'night';
+  if (phase < 0.80) return 'evening';
+  return 'day';
+}
+
+function cycleProfileAt(profiles, phase) {
+  for (let i = 0; i < CYCLE_STOPS.length - 1; i++) {
+    const [t0, k0] = CYCLE_STOPS[i];
+    const [t1, k1] = CYCLE_STOPS[i + 1];
+    if (phase >= t0 && phase <= t1) {
+      const t = t1 > t0 ? (phase - t0) / (t1 - t0) : 0;
+      if (t <= 0 || k0 === k1) return { ...profiles[k0] };
+      return mixProfiles(profiles[k0], profiles[k1], t);
+    }
+  }
+  return { ...profiles.day };
+}
+
+/**
+ * Shared lighting controller for both worlds: fixed presets, or the automatic cycle
+ * when the setting is "auto". Returns the visible key ('day' | 'evening' | 'night')
+ * so the HUD and the headlights can follow the time of day.
+ */
+function createLightingController({ profiles, base, setMaterialMode, weather, streetLights, fixedFallback }) {
+  let lighting = fixedFallback;
+  let auto = false;
+  let phase = 0;
+
+  function applyFixed(key) {
+    const safe = profiles[key] ? key : fixedFallback;
+    const p = profiles[safe];
+    base.setPreset(safe);
+    setMaterialMode(p.materialMode);
+    weather.setDarkMode(p.weatherDark);
+    streetLights.setEnabled(p.streetLights);
+    lighting = safe;
+    return safe;
+  }
+
+  function applyPhase() {
+    const key = cycleKeyAt(phase);
+    base.applyProfile(cycleProfileAt(profiles, phase));
+    setMaterialMode(key === 'day' ? 'day' : (key === 'night' ? 'night' : 'evening'));
+    weather.setDarkMode(key !== 'day');
+    streetLights.setEnabled(key !== 'day');
+    lighting = key;
+    return key;
+  }
+
+  function setPreset(next) {
+    if (next === 'auto') {
+      auto = true;
+      phase = 0;
+      return applyPhase();
+    }
+    auto = false;
+    return applyFixed(next);
+  }
+
+  /** Advances the cycle by `frameDt`; returns the current key in auto mode, else null. */
+  function update(frameDt) {
+    if (!auto) return null;
+    phase = (phase + frameDt / DAY_CYCLE_SECONDS) % 1;
+    return applyPhase();
+  }
+
+  return {
+    setPreset,
+    update,
+    preset: () => lighting,
+    isAuto: () => auto,
+    phase: () => phase,
+  };
+}
+
 function createBaseScene(profiles) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(profiles.night.background);
@@ -130,10 +254,7 @@ function createBaseScene(profiles) {
   let preset = 'night';
   let exposure = profiles.night.exposure;
 
-  function setPreset(name) {
-    const key = profiles[name] ? name : 'night';
-    preset = key;
-    const p = profiles[key];
+  function applyProfile(p) {
     scene.background.setHex(p.background);
     scene.fog.color.setHex(p.fogColor);
     scene.fog.near = p.fogNear;
@@ -150,6 +271,12 @@ function createBaseScene(profiles) {
     return p;
   }
 
+  function setPreset(name) {
+    const key = profiles[name] ? name : 'night';
+    preset = key;
+    return applyProfile(profiles[key]);
+  }
+
   return {
     scene,
     camera,
@@ -157,6 +284,7 @@ function createBaseScene(profiles) {
     hemi,
     ambient,
     setPreset,
+    applyProfile,
     preset: () => preset,
     exposure: () => exposure,
   };
@@ -316,25 +444,20 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
   const profiles = isCity ? CITY_PRESETS : COUNTRY_PRESETS;
   const base = createBaseScene(profiles);
   const { scene, camera } = base;
-  const { materials, setMode: setMaterialMode, dispose: disposeMaterials } = createSceneMaterials();
+  const { materials, setMode: setMaterialMode, setWetness, dispose: disposeMaterials } = createSceneMaterials();
 
   if (freeRoam) {
     const world = await createFreeRoamWorld(base, materials, { carId, rivalCount });
-    // Free roam opens in daylight: there is no floodlit circuit to drive by, and
-    // sightseeing a city at night with a handful of lamp posts is no fun. `N` still
-    // cycles day -> evening -> night -> load-shedding.
-    let freePreset = 'day';
-    const setLightingPreset = (next) => {
-      const key = profiles[next] ? next : 'day';
-      freePreset = key;
-      const p = profiles[key];
-      base.setPreset(key);
-      setMaterialMode(p.materialMode);
-      world.weather.setDarkMode(p.weatherDark);
-      world.streetLights.setEnabled(p.streetLights);
-      return key;
-    };
-    setLightingPreset('day');
+    // Auto lighting runs the day <-> night cycle; fixed presets stay as chosen with N.
+    const lightingCtl = createLightingController({
+      profiles,
+      base,
+      setMaterialMode,
+      weather: world.weather,
+      streetLights: world.streetLights,
+      fixedFallback: 'day',
+    });
+    lightingCtl.setPreset('day');
 
     // One controller object so main.js does not need to know which scenario it is in.
     const freeRoamLights = {
@@ -365,11 +488,16 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
       waypointDebugGroup: null,
       streetLightsController: freeRoamLights,
       defaultLightingPreset: 'day',
-      setLightingPreset,
-      lightingPreset: () => freePreset,
+      setLightingPreset: lightingCtl.setPreset,
+      lightingPreset: lightingCtl.preset,
+      updateDayCycle: lightingCtl.update,
+      isAutoLighting: lightingCtl.isAuto,
+      dayCyclePhase: lightingCtl.phase,
       setShadowsEnabled(enabled) { base.sun.castShadow = !!enabled; },
       exposure: base.exposure,
-      updateWeather: world.weather.update,
+      updateWeather: (dt, focus) => world.weather.update(dt, focus),
+      setRain(on) { world.weather.setRain(on); setWetness(on); },
+      isRaining: world.weather.isRaining,
       dispose() {
         world.weather.dispose();
         disposeObject3D(scene);
@@ -423,12 +551,13 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
   }
   updateShadowFocus(car.group.position);
 
-  // ── Rivals: staggered grid slots behind the player, alternating lanes
-  const laneOffsets = [4.2, -4.2, 1.8, -1.8];
+  // ── Rivals: two rows of four behind the player, 2.7 m apart and clear of lane 0
+  const laneOffsets = [5.4, 2.7, -2.7, -5.4, 5.4, 2.7, -2.7, -5.4];
   const rivals = await Promise.all(
     RIVAL_CARS.slice(0, rivalCount).map(async (entry, i) => {
-      // ~7 m between grid slots: at 0.028 the 4-metre cars overlapped each other.
-      const pose = spawnPose(curve, (0.04 - 0.058 * (i + 1) + 1) % 1, laneOffsets[i % laneOffsets.length]);
+      // ~15 m between rows (0.023 of the 639 m loop) keeps the 7-8 car grid clear.
+      const gridRow = Math.floor(i / 4) + 1;
+      const pose = spawnPose(curve, (0.04 - 0.023 * gridRow + 1) % 1, laneOffsets[i % laneOffsets.length]);
       const rival = await Vehicle.create(
         new THREE.Vector3(pose.x, 0, pose.z),
         carConfigOverride(entry, {
@@ -464,18 +593,15 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
     group: streetLights.group,
   };
 
-  let lighting = 'night';
-  function setLightingPreset(next) {
-    const key = profiles[next] ? next : 'night';
-    lighting = key;
-    const p = profiles[key];
-    base.setPreset(key);
-    setMaterialMode(p.materialMode);
-    weather.setDarkMode(p.weatherDark);
-    streetLights.setEnabled(p.streetLights);
-    return key;
-  }
-  setLightingPreset('night');
+  const lightingCtl = createLightingController({
+    profiles,
+    base,
+    setMaterialMode,
+    weather,
+    streetLights,
+    fixedFallback: 'night',
+  });
+  lightingCtl.setPreset('night');
 
   return {
     scene,
@@ -497,11 +623,16 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
     waypointDebugGroup,
     streetLightsController: circuitLights,
     defaultLightingPreset: 'night',
-    setLightingPreset,
-    lightingPreset: () => lighting,
+    setLightingPreset: lightingCtl.setPreset,
+    lightingPreset: lightingCtl.preset,
+    updateDayCycle: lightingCtl.update,
+    isAutoLighting: lightingCtl.isAuto,
+    dayCyclePhase: lightingCtl.phase,
     setShadowsEnabled(enabled) { base.sun.castShadow = !!enabled; },
     exposure: base.exposure,
-    updateWeather: weather.update,
+    updateWeather: (dt, focus) => weather.update(dt, focus),
+    setRain(on) { weather.setRain(on); setWetness(on); },
+    isRaining: weather.isRaining,
     dispose() {
       weather.dispose();
       disposeObject3D(scene);

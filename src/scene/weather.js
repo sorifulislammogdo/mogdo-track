@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 
 /**
- * Drifting dust / light snow.
+ * Drifting dust / light snow, plus an optional rain system.
  *
- * The old update advanced particles by a fixed 0.002 per call, so the drift speed
- * silently depended on frame rate (and on the physics step count). Everything here is
- * scaled by `dt`, and the buffer is marked dynamic.
+ * The dust particles drift upward and are scaled by `dt`, so the speed no longer
+ * depends on the frame rate. Rain is a separate set of line streaks that fall fast
+ * and follow the player, so it is always visible wherever the car is on the loop.
+ * Both systems are disabled or hidden unless active, so they cost almost nothing
+ * when not in use.
  */
 export function addWeatherEffects(scene, config = {}) {
   const particleCount = config.particleCount ?? 140;
@@ -45,8 +47,46 @@ export function addWeatherEffects(scene, config = {}) {
   particles.frustumCulled = false;
   scene.add(particles);
 
+  // ── Rain streaks: short slanted lines falling around the player
+  const rainCount = config.rainCount ?? 650;
+  const rainArea = config.rainArea ?? 64;
+  const rainHeight = config.rainHeight ?? 22;
+  const rainPositions = new Float32Array(rainCount * 6);
+  const rainX = new Float32Array(rainCount);
+  const rainY = new Float32Array(rainCount);
+  const rainZ = new Float32Array(rainCount);
+  const rainSpeed = new Float32Array(rainCount);
+  const rainLength = new Float32Array(rainCount);
+  const rainCenter = new THREE.Vector3();
+
+  for (let i = 0; i < rainCount; i++) {
+    rainX[i] = (Math.random() - 0.5) * rainArea;
+    rainY[i] = Math.random() * rainHeight;
+    rainZ[i] = (Math.random() - 0.5) * rainArea;
+    rainSpeed[i] = 26 + Math.random() * 14;
+    rainLength[i] = 0.75 + Math.random() * 0.65;
+  }
+
+  const rainGeometry = new THREE.BufferGeometry();
+  rainGeometry.setAttribute(
+    'position',
+    new THREE.BufferAttribute(rainPositions, 3).setUsage(THREE.DynamicDrawUsage)
+  );
+  const rainMaterial = new THREE.LineBasicMaterial({
+    color: 0xb9d8ff,
+    transparent: true,
+    opacity: 0.5,
+    depthWrite: false,
+  });
+  const rain = new THREE.LineSegments(rainGeometry, rainMaterial);
+  rain.name = 'rain';
+  rain.frustumCulled = false;
+  rain.visible = false;
+  scene.add(rain);
+
   let time = 0;
   let darkMode = true;
+  let raining = false;
 
   function setDarkMode(next) {
     darkMode = !!next;
@@ -54,24 +94,85 @@ export function addWeatherEffects(scene, config = {}) {
     material.opacity = darkMode ? darkOpacity : lightOpacity;
   }
 
-  function update(dt) {
-    time += dt;
-    const rise = darkMode ? 0.12 : 0.07;
-    const sway = darkMode ? 0.05 : 0.03;
-    for (let i = 0; i < particleCount; i++) {
-      const i3 = i * 3;
-      positions[i3 + 1] += rise * dt;
-      positions[i3] += Math.sin(time * 0.6 + phases[i]) * sway * dt;
-      if (positions[i3 + 1] > maxHeight) positions[i3 + 1] = 0;
+  function setRain(next) {
+    raining = !!next;
+    rain.visible = raining;
+    if (raining) writeRain(0);
+  }
+
+  const RAIN_SLANT = 0.16;
+
+  function writeRain(dt) {
+    for (let i = 0; i < rainCount; i++) {
+      if (dt > 0) {
+        rainY[i] -= rainSpeed[i] * dt;
+        rainX[i] -= rainSpeed[i] * RAIN_SLANT * dt;
+        if (rainY[i] < 0) {
+          rainY[i] += rainHeight;
+          rainX[i] = (Math.random() - 0.5) * rainArea;
+          rainZ[i] = (Math.random() - 0.5) * rainArea;
+        }
+        // Keep every streak inside the box around the player.
+        let dx = rainX[i];
+        let dz = rainZ[i];
+        if (dx > rainArea * 0.5) dx -= rainArea;
+        else if (dx < -rainArea * 0.5) dx += rainArea;
+        if (dz > rainArea * 0.5) dz -= rainArea;
+        else if (dz < -rainArea * 0.5) dz += rainArea;
+        rainX[i] = dx;
+        rainZ[i] = dz;
+      }
+      const x = rainCenter.x + rainX[i];
+      const y = rainY[i] + rainCenter.y;
+      const z = rainCenter.z + rainZ[i];
+      const len = rainLength[i];
+      const o = i * 6;
+      rainPositions[o] = x;
+      rainPositions[o + 1] = y;
+      rainPositions[o + 2] = z;
+      rainPositions[o + 3] = x + len * RAIN_SLANT;
+      rainPositions[o + 4] = y + len;
+      rainPositions[o + 5] = z;
     }
-    geometry.attributes.position.needsUpdate = true;
+    rainGeometry.attributes.position.needsUpdate = true;
+  }
+
+  function update(dt, focus) {
+    time += dt;
+
+    // Dust / light snow drift (cheap; hidden when it would look odd in rain).
+    if (!raining) {
+      const rise = darkMode ? 0.12 : 0.07;
+      const sway = darkMode ? 0.05 : 0.03;
+      for (let i = 0; i < particleCount; i++) {
+        const i3 = i * 3;
+        positions[i3 + 1] += rise * dt;
+        positions[i3] += Math.sin(time * 0.6 + phases[i]) * sway * dt;
+        if (positions[i3 + 1] > maxHeight) positions[i3 + 1] = 0;
+      }
+      geometry.attributes.position.needsUpdate = true;
+    }
+
+    if (!raining) return;
+    if (focus) rainCenter.set(focus.x, 0, focus.z);
+    writeRain(dt);
   }
 
   function dispose() {
     geometry.dispose();
     material.dispose();
+    rainGeometry.dispose();
+    rainMaterial.dispose();
     particles.removeFromParent();
+    rain.removeFromParent();
   }
 
-  return { update, setDarkMode, isDarkMode: () => darkMode, dispose };
+  return {
+    update,
+    setDarkMode,
+    isDarkMode: () => darkMode,
+    setRain,
+    isRaining: () => raining,
+    dispose,
+  };
 }

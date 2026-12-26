@@ -42,11 +42,14 @@ const STRINGS = {
     'hud.nextStop': 'Next stop', 'hud.passengers': 'Passengers', 'hud.fare': 'Fare', 'hud.damage': 'Damage', 'hud.stops': 'Stops',
     'hud.routeRun': 'RUN', 'hud.routeWait': 'WAIT', 'hud.routeDone': 'DONE',
     'hud.fpsButton': 'FPS',
+    'hud.standings': 'Standings',
+    'standings.you': 'You',
 
     'chip.cam': 'CAM', 'chip.auto': 'AUTO P', 'chip.rivals': 'AI O', 'chip.ghost': 'GHOST G', 'chip.ghostOff': 'GHOST —',
     'chip.map': 'MAP M', 'chip.line': 'LINE R', 'chip.lightsOn': 'LIGHTS L', 'chip.lightsOff': 'LIGHTS —',
     'chip.presetDay': 'DAY N', 'chip.presetEvening': 'EVENING N', 'chip.presetNight': 'NIGHT N', 'chip.presetLoad': 'LOAD-SHED N',
     'chip.soundOn': 'SOUND', 'chip.soundOff': 'MUTED X', 'chip.tune': 'TUNE T', 'chip.lowEnd': 'LOW-END', 'chip.route': 'BUS ROUTE',
+    'chip.rainOn': 'RAIN Y', 'chip.rainOff': 'RAIN —',
     'cam.chase': 'CHASE', 'cam.hood': 'HOOD', 'cam.orbit': 'ORBIT',
 
     'help.title': 'Mogdo Track · Controls',
@@ -55,6 +58,7 @@ const STRINGS = {
     'help.autopilot': 'Autopilot', 'help.rivals': 'AI traffic', 'help.ghost': 'Best-lap ghost',
     'help.minimap': 'Minimap / racing line', 'help.lights': 'Headlights / lighting preset',
     'help.tuning': 'Tuning / waypoint debug', 'help.perf': 'Performance + error log',
+    'help.rain': 'Rain weather on / off',
     'help.help': 'This help', 'help.mute': 'Mute audio', 'help.settings': 'Settings',
     'help.reset': 'Unstuck: put the vehicle back on the lane',
     'help.touch': 'On a phone, use the on-screen steering pad and pedals.',
@@ -96,6 +100,7 @@ const STRINGS = {
     'toast.lowEndOn': 'Low-end mode on: fewer shadows, less traffic, DPR 1.5',
     'toast.lowEndOff': 'Low-end mode off',
     'toast.tripSaved': 'Trip saved to records.',
+    'toast.rainOn': 'Rain started — the road is wet', 'toast.rainOff': 'Rain stopped — the road is dry',
 
     'summary.title': 'Trip summary', 'summary.fare': 'Fare earned', 'summary.time': 'Trip time',
     'summary.distance': 'Distance', 'summary.passengers': 'Passengers carried', 'summary.damage': 'Damage',
@@ -104,7 +109,8 @@ const STRINGS = {
 
     'set.title': 'Settings', 'set.close': 'Close', 'set.language': 'Language', 'set.bangla': 'বাংলা (Bangla)', 'set.english': 'English',
     'set.sound': 'Sound', 'set.mute': 'Mute all audio', 'set.volume': 'Volume', 'set.vibration': 'Vibration on touch',
-    'set.lighting': 'Lighting', 'set.traffic': 'AI traffic density', 'set.quality': 'Graphics quality',
+    'set.lighting': 'Lighting', 'set.weather': 'Weather', 'set.clear': 'Clear', 'set.rain': 'Rain',
+    'set.traffic': 'AI traffic density', 'set.quality': 'Graphics quality',
     'set.touch': 'Touch controls', 'set.records': 'Records', 'set.bestFare': 'Best fare', 'set.bestDistance': 'Best distance',
     'set.bestTime': 'Best route time', 'set.topSpeed': 'Top speed', 'set.actions': 'Actions',
     'set.endTrip': 'End trip and show summary', 'set.resetRecords': 'Clear Mogdo Track records',
@@ -153,11 +159,14 @@ const STRINGS = {
     'hud.nextStop': 'পরের স্টপ', 'hud.passengers': 'যাত্রী', 'hud.fare': 'ভাড়া', 'hud.damage': 'ক্ষতি', 'hud.stops': 'স্টপ',
     'hud.routeRun': 'চলছে', 'hud.routeWait': 'বিরতি', 'hud.routeDone': 'শেষ',
     'hud.fpsButton': 'এফপিএস',
+    'hud.standings': 'অবস্থান',
+    'standings.you': 'আপনি',
 
     'chip.cam': 'ক্যামেরা', 'chip.auto': 'অটো P', 'chip.rivals': 'ট্রাফিক O', 'chip.ghost': 'ঘোস্ট G', 'chip.ghostOff': 'ঘোস্ট —',
     'chip.map': 'ম্যাপ M', 'chip.line': 'লাইন R', 'chip.lightsOn': 'লাইট L', 'chip.lightsOff': 'লাইট —',
     'chip.presetDay': 'দিন N', 'chip.presetEvening': 'সন্ধ্যা N', 'chip.presetNight': 'রাত N', 'chip.presetLoad': 'লোডশেডিং N',
     'chip.soundOn': 'সাউন্ড', 'chip.soundOff': 'মিউট X', 'chip.tune': 'টিউন T', 'chip.lowEnd': 'লো-এন্ড', 'chip.route': 'বাস রুট',
+    'chip.rainOn': 'বৃষ্টি Y', 'chip.rainOff': 'বৃষ্টি —',
     'cam.chase': 'চেজ', 'cam.hood': 'হুড', 'cam.orbit': 'অরবিট',
 
     'help.title': 'Mogdo Track · নিয়ন্ত্রণ',
@@ -166,6 +175,7 @@ const STRINGS = {
     'help.autopilot': 'অটোপাইলট', 'help.rivals': 'এআই ট্রাফিক', 'help.ghost': 'সেরা ল্যাপের ঘোস্ট',
     'help.minimap': 'মিনিম্যাপ / রেসিং লাইন', 'help.lights': 'হেডলাইট / লাইটিং প্রিসেট',
     'help.tuning': 'টিউনিং / ওয়েপয়েন্ট ডিবাগ', 'help.perf': 'পারফরম্যান্স + এরর লগ',
+    'help.rain': 'বৃষ্টি চালু / বন্ধ',
     'help.help': 'এই সাহায্য', 'help.mute': 'সাউন্ড মিউট', 'help.settings': 'সেটিংস',
     'help.reset': 'আটকে গেলে লেনে ফেরান',
     'help.touch': 'ফোনে স্ক্রিনের স্টিয়ারিং প্যাড ও প্যাডেল ব্যবহার করুন।',
@@ -207,6 +217,7 @@ const STRINGS = {
     'toast.lowEndOn': 'লো-এন্ড মোড চালু: শ্যাডো ও ট্রাফিক কম, DPR ১.৫',
     'toast.lowEndOff': 'লো-এন্ড মোড বন্ধ',
     'toast.tripSaved': 'ট্রিপ রেকর্ডে সেভ হয়েছে।',
+    'toast.rainOn': 'বৃষ্টি শুরু — রাস্তা ভেজা', 'toast.rainOff': 'বৃষ্টি থামল — রাস্তা শুকনো',
 
     'summary.title': 'ট্রিপের সারসংক্ষেপ', 'summary.fare': 'মোট ভাড়া', 'summary.time': 'সময়',
     'summary.distance': 'দূরত্ব', 'summary.passengers': 'মোট যাত্রী', 'summary.damage': 'ক্ষতি',
@@ -215,7 +226,8 @@ const STRINGS = {
 
     'set.title': 'সেটিংস', 'set.close': 'বন্ধ করুন', 'set.language': 'ভাষা', 'set.bangla': 'বাংলা', 'set.english': 'English',
     'set.sound': 'সাউন্ড', 'set.mute': 'সব সাউন্ড বন্ধ', 'set.volume': 'ভলিউম', 'set.vibration': 'ফোনে ভাইব্রেশন',
-    'set.lighting': 'লাইটিং', 'set.traffic': 'ট্রাফিক ঘনত্ব', 'set.quality': 'গ্রাফিক্স কোয়ালিটি',
+    'set.lighting': 'লাইটিং', 'set.weather': 'আবহাওয়া', 'set.clear': 'পরিষ্কার', 'set.rain': 'বৃষ্টি',
+    'set.traffic': 'ট্রাফিক ঘনত্ব', 'set.quality': 'গ্রাফিক্স কোয়ালিটি',
     'set.touch': 'টাচ কন্ট্রোল', 'set.records': 'রেকর্ড', 'set.bestFare': 'সেরা ভাড়া', 'set.bestDistance': 'সেরা দূরত্ব',
     'set.bestTime': 'সেরা রুট সময়', 'set.topSpeed': 'সর্বোচ্চ গতি', 'set.actions': 'কাজ',
     'set.endTrip': 'ট্রিপ শেষ করে সারসংক্ষেপ দেখুন', 'set.resetRecords': 'Mogdo Track রেকর্ড মুছুন',

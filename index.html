@@ -72,11 +72,6 @@
       </div>
 
       <div id="hud-chips" class="chips"></div>
-      <div class="hud__actions">
-        <button id="unstuck-toggle" type="button" class="hud__btn" data-i18n="touch.unstuck">উদ্ধার</button>
-        <button id="perf-toggle" type="button" class="hud__btn" data-i18n="hud.fpsButton">এফপিএস</button>
-        <button id="settings-toggle" type="button" class="hud__btn" data-i18n-aria="help.settings" aria-label="Settings">⚙</button>
-      </div>
     </section>
 
     <!-- Controls legend -->
@@ -92,6 +87,7 @@
         <li><kbd>G</kbd><span data-i18n="help.ghost">সেরা ল্যাপের ঘোস্ট</span></li>
         <li><kbd>M</kbd> <kbd>R</kbd><span data-i18n="help.minimap">মিনিম্যাপ / রেসিং লাইন</span></li>
         <li><kbd>L</kbd> <kbd>N</kbd><span data-i18n="help.lights">হেডলাইট / লাইটিং প্রিসেট</span></li>
+        <li><kbd>Y</kbd><span data-i18n="help.rain">বৃষ্টি / রেইন</span></li>
         <li><kbd>T</kbd> <kbd>V</kbd><span data-i18n="help.tuning">টিউনিং / ওয়েপয়েন্ট ডিবাগ</span></li>
         <li><kbd>F</kbd><span data-i18n="help.perf">পারফরম্যান্স + এরর লগ</span></li>
         <li><kbd>H</kbd><span data-i18n="help.help">এই সাহায্য</span></li>
@@ -104,6 +100,12 @@
 
     <!-- Minimap host -->
     <section id="minimap" class="panel minimap" hidden></section>
+
+    <!-- Live standings -->
+    <aside id="standings" class="panel standings" hidden>
+      <h2 class="standings__title" data-i18n="hud.standings">অবস্থান</h2>
+      <ol id="standings-list" class="standings__list"></ol>
+    </aside>
 
     <!-- Touch controls (shown on touch devices after Start) -->
     <div id="touch-controls" class="touch" hidden>

@@ -38,6 +38,26 @@ export function createSceneMaterials() {
    * Surface tweaks per lighting preset ('day' | 'evening' | 'night'). Evening gets a
    * warm road/grass tint; night keeps the cool dark values.
    */
+  let wet = false;
+
+  function applyWetness() {
+    materials.road.roughness = wet ? 0.16 : 0.62;
+    materials.road.metalness = wet ? 0.34 : 0.04;
+    materials.cityGround.roughness = wet ? 0.48 : 0.9;
+    materials.cityGround.metalness = wet ? 0.16 : 0;
+    materials.dash.roughness = wet ? 0.2 : 0.4;
+    materials.kerbRed.roughness = wet ? 0.3 : 0.55;
+    materials.kerbWhite.roughness = wet ? 0.3 : 0.55;
+    materials.finishLight.roughness = wet ? 0.2 : 0.4;
+    materials.finishDark.roughness = wet ? 0.2 : 0.4;
+  }
+
+  /** Rain: darker, glossier tarmac that catches the headlights and sky. */
+  function setWetness(next) {
+    wet = !!next;
+    applyWetness();
+  }
+
   function setMode(mode) {
     const id = mode === 'day' ? 'day' : (mode === 'evening' ? 'evening' : 'night');
     const palette = {
@@ -46,11 +66,14 @@ export function createSceneMaterials() {
       night: { road: 0x202024, grassIn: 0x45663a, grassOut: 0x3f5a35, hill: 0x47633c, ground: 0x2b2e34, bulb: 2.6 },
     }[id];
     materials.road.color.setHex(palette.road);
+    if (wet) materials.road.color.multiplyScalar(0.72);
     materials.grassInfield.color.setHex(palette.grassIn);
     materials.grassOuter.color.setHex(palette.grassOut);
     materials.hill.color.setHex(palette.hill);
     materials.cityGround.color.setHex(palette.ground);
+    if (wet) materials.cityGround.color.multiplyScalar(0.8);
     materials.bulb.emissiveIntensity = palette.bulb;
+    applyWetness();
   }
 
   /** Backwards-compatible boolean wrapper. */
@@ -62,5 +85,5 @@ export function createSceneMaterials() {
     for (const material of Object.values(materials)) material.dispose();
   }
 
-  return { materials, setMode, setDarkMode, dispose };
+  return { materials, setMode, setDarkMode, setWetness, isWet: () => wet, dispose };
 }

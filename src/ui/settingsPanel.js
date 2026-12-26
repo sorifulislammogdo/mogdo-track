@@ -59,6 +59,13 @@ export function createSettingsPanel({ settings, records, onAction = () => {} } =
           <option value="loadshedding" data-i18n="lighting.loadshedding"></option>
         </select>
       </label>
+      <label class="settings__row" for="set-weather">
+        <span data-i18n="set.weather"></span>
+        <select id="set-weather" class="settings__select">
+          <option value="clear" data-i18n="set.clear"></option>
+          <option value="rain" data-i18n="set.rain"></option>
+        </select>
+      </label>
       <label class="settings__row" for="set-traffic">
         <span data-i18n="set.traffic"></span>
         <select id="set-traffic" class="settings__select">
@@ -118,6 +125,7 @@ export function createSettingsPanel({ settings, records, onAction = () => {} } =
     volumeOut: $('#set-volume-out'),
     vibration: $('#set-vibration'),
     lighting: $('#set-lighting'),
+    weather: $('#set-weather'),
     traffic: $('#set-traffic'),
     quality: $('#set-quality'),
     touch: $('#set-touch'),
@@ -158,6 +166,7 @@ export function createSettingsPanel({ settings, records, onAction = () => {} } =
     el.volumeOut.textContent = `${Math.round(s.volume * 100)}%`;
     el.vibration.checked = s.vibration;
     el.lighting.value = s.lighting;
+    el.weather.value = s.weather;
     el.traffic.value = s.traffic;
     el.quality.value = s.quality;
     el.touch.value = s.touchControls;
@@ -176,6 +185,7 @@ export function createSettingsPanel({ settings, records, onAction = () => {} } =
   });
   el.vibration.addEventListener('change', () => settings.set('vibration', el.vibration.checked));
   el.lighting.addEventListener('change', () => settings.set('lighting', el.lighting.value));
+  el.weather.addEventListener('change', () => settings.set('weather', el.weather.value));
   el.traffic.addEventListener('change', () => settings.set('traffic', el.traffic.value));
   el.quality.addEventListener('change', () => settings.set('quality', el.quality.value));
   el.touch.addEventListener('change', () => settings.set('touchControls', el.touch.value));
