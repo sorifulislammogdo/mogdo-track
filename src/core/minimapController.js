@@ -1,9 +1,10 @@
 /**
  * Canvas minimap.
  *
- * Two changes carry the cost: the track outline is rasterised once into an offscreen
- * canvas (it never moves), and the whole thing refreshes at 20 Hz instead of on every
- * rendered frame. It also respects DPR so it is not blurry on retina displays.
+ * The static layer (street grid or track outline) is rasterised once into an offscreen
+ * canvas, and the whole thing refreshes at 20 Hz instead of on every rendered frame.
+ * Route stops are drawn as small squares; the active stop pulses so the player can
+ * find the next pickup point at a glance.
  */
 const UPDATE_HZ = 20;
 const SIZE = 220;
@@ -54,7 +55,7 @@ export function createMinimapController(host, waypoints, playerCar, rivals = [],
       if (cell.type === 'street') trackCtx.fillStyle = 'rgba(150, 200, 255, 0.5)';
       else if (cell.type === 'park') trackCtx.fillStyle = 'rgba(110, 190, 120, 0.3)';
       else if (cell.type === 'fountain') trackCtx.fillStyle = 'rgba(160, 220, 255, 0.7)';
-      else continue; // buildings stay dark, so the streets read as the map
+      else continue; // other cells stay dark, so the streets read as the map
       trackCtx.fillRect(
         toX(cell.x) - cellPx * 0.5,
         toY(cell.z) - cellPx * 0.5,
@@ -90,6 +91,9 @@ export function createMinimapController(host, waypoints, playerCar, rivals = [],
   let visible = true;
   let showRacingLine = true;
   let timer = 0;
+  let stops = null;
+  let activeStop = -1;
+  let pulse = 0;
   host.hidden = false;
 
   function drawCar(car, fill, stroke, radius) {
@@ -113,8 +117,29 @@ export function createMinimapController(host, waypoints, playerCar, rivals = [],
     ctx.stroke();
   }
 
+  function drawStops() {
+    if (!stops) return;
+    for (let i = 0; i < stops.length; i++) {
+      const stop = stops[i];
+      const x = toX(stop.x);
+      const y = toY(stop.z);
+      const active = i === activeStop;
+      const size = active ? 5 + Math.sin(pulse * 6) * 1.2 : 3.4;
+      ctx.fillStyle = active ? '#ffb449' : (stop.served ? 'rgba(126, 231, 135, 0.75)' : 'rgba(109, 212, 255, 0.85)');
+      ctx.fillRect(x - size, y - size, size * 2, size * 2);
+      if (active) {
+        ctx.strokeStyle = 'rgba(255, 220, 150, 0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(x, y, 8 + Math.sin(pulse * 6) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }
+
   function update(frameDt) {
     if (!visible) return;
+    pulse += frameDt;
     timer += frameDt;
     if (timer < 1 / UPDATE_HZ) return;
     timer = 0;
@@ -122,6 +147,7 @@ export function createMinimapController(host, waypoints, playerCar, rivals = [],
     ctx.clearRect(0, 0, SIZE, SIZE);
     ctx.drawImage(trackLayer, 0, 0, SIZE, SIZE);
     if (showRacingLine) ctx.drawImage(lineLayer, 0, 0, SIZE, SIZE);
+    drawStops();
 
     for (const rival of rivals) {
       if (!rival.group.visible) continue;
@@ -143,5 +169,8 @@ export function createMinimapController(host, waypoints, playerCar, rivals = [],
     },
     isVisible: () => visible,
     isRacingLineVisible: () => showRacingLine,
+    /** Route stops to draw on top of the map (null hides them). */
+    setStops(next) { stops = next; },
+    setActiveStop(index) { activeStop = index; },
   };
 }

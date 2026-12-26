@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { disposeObject3D } from './disposal.js';
 
 /**
  * Central GLB loader for the Kenney kits.
@@ -87,7 +88,11 @@ export function loadModel(path) {
           resolve(root);
         },
         undefined,
-        reject
+        (err) => {
+          // Drop the rejected promise so a Retry button can really try again.
+          templates.delete(path);
+          reject(err);
+        }
       );
     });
     templates.set(path, pending);
@@ -95,16 +100,22 @@ export function loadModel(path) {
   return pending.then((template) => template.clone(true));
 }
 
-/** Preloads models and reports progress (0..1); never rejects on a single failure. */
+/**
+ * Preloads models and reports progress (0..1). Never rejects; instead it returns
+ * `{ ok, failed }` so the start screen can name the files that did not load and let
+ * the player retry instead of failing silently.
+ */
 export async function preloadModels(paths, onProgress) {
   const unique = [...new Set(paths)];
   let done = 0;
+  const failed = [];
   const results = await Promise.all(
     unique.map((p) =>
       loadModel(p)
         .then(() => true)
         .catch((err) => {
           console.warn(`[assets] failed to load ${p}`, err);
+          failed.push(p);
           return false;
         })
         .finally(() => {
@@ -113,7 +124,17 @@ export async function preloadModels(paths, onProgress) {
         })
     )
   );
-  return results.every(Boolean);
+  return { ok: results.every(Boolean), failed };
+}
+
+/** Releases every cached template + kit material. Only used on full unload. */
+export function clearModelCache() {
+  for (const pending of templates.values()) {
+    pending.then((root) => disposeObject3D(root)).catch(() => {});
+  }
+  templates.clear();
+  for (const material of sharedMaterials.values()) material.dispose();
+  sharedMaterials.clear();
 }
 
 export function getSharedMaterial(kitPath) {

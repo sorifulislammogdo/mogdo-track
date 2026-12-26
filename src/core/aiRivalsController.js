@@ -4,17 +4,25 @@ import { createResult } from './trackPath.js';
 /** Distinct lanes so the field does not drive in single file. */
 const LANES = [1.5, -1.5, 0.6, -0.6];
 
+/** Traffic density -> number of active rivals. */
+export const TRAFFIC_COUNTS = { low: 1, medium: 2, high: 4 };
+
 /**
  * Drives every rival with the shared pure-pursuit driver, plus a one-dimensional
  * "car ahead" check: rivals have no mutual collision, so without it they converge on
  * the same racing line and stack into one another at the first corner.
+ *
+ * Traffic density is an active count on top of the spawned rivals: low = 1,
+ * medium = 2, high = all four. Inactive rivals are hidden, parked and skipped.
  */
 export function createAIRivalsController(rivals, path, playerCar = null) {
   let enabled = true;
+  let activeCount = rivals.length;
 
   const states = rivals.map((rival, i) => ({
     rival,
     lane: rival.laneOffset ?? LANES[i % LANES.length],
+    active: true,
     driver: createPathDriver(rival, path, {
       pace: rival.pace ?? 0.68 + i * 0.03,
       laneOffset: rival.laneOffset ?? LANES[i % LANES.length],
@@ -38,6 +46,17 @@ export function createAIRivalsController(rivals, path, playerCar = null) {
     return delta;
   }
 
+  function syncVisibility() {
+    for (let i = 0; i < states.length; i++) {
+      const state = states[i];
+      state.active = i < activeCount;
+      const show = enabled && state.active;
+      state.rival.group.visible = show;
+      if (show) state.driver.resetHint();
+      else state.rival.speed = 0;
+    }
+  }
+
   function update(dt) {
     if (!enabled) return;
 
@@ -50,13 +69,14 @@ export function createAIRivalsController(rivals, path, playerCar = null) {
     }
 
     for (const state of states) {
+      if (!state.active) continue;
       const keys = state.driver.update();
       state.s = state.driver.arcLength();
 
       // Lift off / brake when something sits just ahead in the same lane.
       let blocked = false;
       for (const other of states) {
-        if (other === state) continue;
+        if (other === state || !other.active) continue;
         const gap = gapAhead(state.s, other.s);
         if (gap > 0 && gap < 5 && Math.abs(other.lane - state.lane) < 1.1) { blocked = true; break; }
       }
@@ -75,7 +95,9 @@ export function createAIRivalsController(rivals, path, playerCar = null) {
 
   function updateVisuals(frameDt) {
     if (!enabled) return;
-    for (const state of states) state.rival.updateVisuals(frameDt);
+    for (const state of states) {
+      if (state.active) state.rival.updateVisuals(frameDt);
+    }
   }
 
   return {
@@ -84,13 +106,19 @@ export function createAIRivalsController(rivals, path, playerCar = null) {
     isEnabled: () => enabled,
     setEnabled(next) {
       enabled = !!next;
-      for (const state of states) {
-        state.rival.group.visible = enabled;
-        if (enabled) state.driver.resetHint();
-        else state.rival.speed = 0;
-      }
+      syncVisibility();
     },
+    /** Number of on-road rivals; clamped to the spawned count. */
+    setActiveCount(next) {
+      activeCount = Math.max(0, Math.min(rivals.length, Math.round(Number(next) || 0)));
+      syncVisibility();
+      return activeCount;
+    },
+    setDensity(level) {
+      return this.setActiveCount(TRAFFIC_COUNTS[level] ?? TRAFFIC_COUNTS.medium);
+    },
+    activeCount: () => activeCount,
     rivals: states.map((s) => s.rival),
-    trackErrors: () => states.map((s) => s.driver.trackError()),
+    trackErrors: () => states.filter((s) => s.active).map((s) => s.driver.trackError()),
   };
 }

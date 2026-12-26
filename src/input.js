@@ -1,20 +1,23 @@
 /**
- * Keyboard state with edge detection.
+ * Keyboard + virtual (touch) input state with edge detection.
  *
  * `pressedKeys` keeps the live set (what the vehicle reads every physics step).
- * `wasPressed(code)` reports a key that went down since the last `endFrame()`, which
- * replaces the six hand-rolled `xToggleHeld` booleans the game loop used to carry.
+ * Touch buttons push the same key codes through `setVirtualKey`, so the vehicle never
+ * needs to know whether a key came from a keyboard or a screen.
+ *
+ * `wasPressed(code)` reports a key that went down since the last `endFrame()`.
  */
 export const pressedKeys = new Set();
 
 const justPressed = new Set();
+const virtualCounts = new Map();
 
 /** Keys we own: stops the page from scrolling / activating browser shortcuts. */
 const OWNED = new Set([
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'Space', 'Backspace',
   'KeyW', 'KeyA', 'KeyS', 'KeyD',
-  'KeyC', 'KeyF', 'KeyG', 'KeyH', 'KeyL', 'KeyM', 'KeyN', 'KeyO', 'KeyP', 'KeyR', 'KeyT', 'KeyV',
+  'KeyC', 'KeyE', 'KeyF', 'KeyG', 'KeyH', 'KeyL', 'KeyM', 'KeyN', 'KeyO', 'KeyP', 'KeyQ', 'KeyR', 'KeyT', 'KeyV', 'KeyX',
 ]);
 
 let enabled = true;
@@ -42,6 +45,7 @@ function onKeyUp(event) {
 function releaseAll() {
   pressedKeys.clear();
   justPressed.clear();
+  virtualCounts.clear();
 }
 
 window.addEventListener('keydown', onKeyDown);
@@ -63,6 +67,36 @@ export function endFrame() {
 export function setInputEnabled(next) {
   enabled = !!next;
   if (!enabled) releaseAll();
+}
+
+/**
+ * Presses / releases a key from a touch button or joystick. Several virtual sources can
+ * hold the same code; the key stays down until all of them release it.
+ */
+export function setVirtualKey(code, down) {
+  const count = virtualCounts.get(code) || 0;
+  if (down) {
+    virtualCounts.set(code, count + 1);
+    if (count === 0) {
+      if (!pressedKeys.has(code)) justPressed.add(code);
+      pressedKeys.add(code);
+    }
+  } else if (count > 0) {
+    if (count === 1) {
+      virtualCounts.delete(code);
+      pressedKeys.delete(code);
+    } else {
+      virtualCounts.set(code, count - 1);
+    }
+  }
+}
+
+/** Releases a specific virtual key completely (joystick returning to centre). */
+export function clearVirtualKey(code) {
+  if (virtualCounts.has(code)) {
+    virtualCounts.delete(code);
+    pressedKeys.delete(code);
+  }
 }
 
 export { releaseAll };

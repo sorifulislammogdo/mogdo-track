@@ -1,7 +1,11 @@
 {
-  "name": "racetrack",
-  "version": "1.0.0",
-  "description": "A no-build Three.js car racing game using the Kenney car kit",
+  "name": "mogdo-track",
+  "version": "0.6.0",
+  "description": "Mogdo Track (মুক্ত ট্র্যাক) — a no-build Three.js browser driving sandbox by Mogdo Studio",
+  "author": "Soriful Islam Mogdo / Mogdo Studio",
+  "contributors": [
+    "RaceTrack contributors (upstream base)"
+  ],
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +14,6 @@
     "serve:node": "npx --yes serve@latest -l 8000 .",
     "check": "node scripts/check-assets.mjs"
   },
-  "keywords": ["threejs", "webgl", "game", "racing"],
+  "keywords": ["threejs", "webgl", "game", "driving", "bus", "mogdo-track"],
   "license": "MIT"
 }

@@ -34,19 +34,33 @@ export function createSceneMaterials() {
     }),
   };
 
-  /** Night/day tweaks that can't be done with lighting alone. */
+  /**
+   * Surface tweaks per lighting preset ('day' | 'evening' | 'night'). Evening gets a
+   * warm road/grass tint; night keeps the cool dark values.
+   */
+  function setMode(mode) {
+    const id = mode === 'day' ? 'day' : (mode === 'evening' ? 'evening' : 'night');
+    const palette = {
+      day: { road: 0x3a3a3f, grassIn: 0x5d8a4c, grassOut: 0x587f46, hill: 0x628a50, ground: 0x4e525a, bulb: 0.3 },
+      evening: { road: 0x35313a, grassIn: 0x5a7447, grassOut: 0x536b41, hill: 0x5e7448, ground: 0x4a4648, bulb: 2.1 },
+      night: { road: 0x202024, grassIn: 0x45663a, grassOut: 0x3f5a35, hill: 0x47633c, ground: 0x2b2e34, bulb: 2.6 },
+    }[id];
+    materials.road.color.setHex(palette.road);
+    materials.grassInfield.color.setHex(palette.grassIn);
+    materials.grassOuter.color.setHex(palette.grassOut);
+    materials.hill.color.setHex(palette.hill);
+    materials.cityGround.color.setHex(palette.ground);
+    materials.bulb.emissiveIntensity = palette.bulb;
+  }
+
+  /** Backwards-compatible boolean wrapper. */
   function setDarkMode(dark) {
-    materials.road.color.setHex(dark ? 0x202024 : 0x3a3a3f);
-    materials.grassInfield.color.setHex(dark ? 0x45663a : 0x5d8a4c);
-    materials.grassOuter.color.setHex(dark ? 0x3f5a35 : 0x587f46);
-    materials.hill.color.setHex(dark ? 0x47633c : 0x628a50);
-    materials.cityGround.color.setHex(dark ? 0x2b2e34 : 0x4e525a);
-    materials.bulb.emissiveIntensity = dark ? 2.6 : 0.3;
+    setMode(dark ? 'night' : 'day');
   }
 
   function dispose() {
     for (const material of Object.values(materials)) material.dispose();
   }
 
-  return { materials, setDarkMode, dispose };
+  return { materials, setMode, setDarkMode, dispose };
 }

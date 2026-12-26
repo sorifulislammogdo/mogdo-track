@@ -1,26 +1,43 @@
 <div align="center">
 
-# 🏁 RaceTrack
+# 🚌 Mogdo Track · মুক্ত ট্র্যাক
 
-**A Three.js racing sandbox with no build step — open the HTML, start driving.**
+**A Three.js driving sandbox you can play right in the browser — no build step, just open the page and drive.**
+
+Made and customized by **Soriful Islam Mogdo / Mogdo Studio** on top of the open-source RaceTrack base.
 
 [![Three.js](https://img.shields.io/badge/Three.js-r165-000000?style=flat&logo=three.js&logoColor=white)](https://threejs.org/)
 [![No build](https://img.shields.io/badge/build-none-brightgreen?style=flat)](#quick-start)
-[![License](https://img.shields.io/badge/License-MIT-green.svg?style=flat)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat)](#mit-licensing--attribution)
+[![Netlify ready](https://img.shields.io/badge/deploy-Netlify-00C7B7?style=flat&logo=netlify&logoColor=white)](#deploying-to-netlify)
 
-<img src="assets/image.png" alt="RaceTrack" width="760" />
+<img src="assets/image.png" alt="Mogdo Track — Three.js driving sandbox" width="760" />
 
 </div>
 
+## About Mogdo Track
+
+**Mogdo Track (মুক্ত ট্র্যাক)** is a low-poly driving sandbox for desktop and mobile
+browsers. This phase focuses on browser playability, Netlify static hosting and
+rebranding. It runs as plain HTML, CSS and ES modules, and loads Three.js from a CDN
+through an import map. PWA features, service workers and APK wrappers are deliberately
+not part of this release and are planned for v1.0+.
+
 ## Features
 
-- **Three game modes:** *City Circuit* (a street race through a procedurally built town), *Country Track* (open circuit with woods and rolling hills) and ***Free Roam*** — the whole city with no track at all, building collision and a trip computer
-- **14 playable cars** from the Kenney Car Kit, picked on a start screen built from the kit's own preview renders
+- **Three worlds:** *City Circuit* (a street race through a procedurally built town), *Country Track* (open circuit with woods and rolling hills) and ***Free Roam*** — the whole city with no track at all, building collision and a trip computer
+- **Two play styles:** *Free drive* (roam or race laps) and ***Stop-to-stop bus*** (a six-stop route with passengers, fare in ৳, damage and a trip summary)
+- **16 playable vehicles** from the Kenney Car Kit, including two bus / coach presets with their own physics, plus a separate seat count for the route
 - **Vehicle physics** with Ackermann steering, slip-angle drift, a grip limit, load transfer and suspension
-- **3 AI opponents** with their own models, lanes and rear-end detection
+- **AI traffic** with own models, lanes and rear-end detection; density is low / medium / high
 - **Lap timing** including sector checkpoints, track-limit detection, a stored best-time table and a **ghost** of your fastest lap
 - **Obstacles** (cones, crates, debris) that fly off and cost you momentum when you clip them
-- **Guardrail collision**, day/night toggle, minimap, live tuning panel, procedural engine audio
+- **Guardrails and building collision**, minimap with route stops and a waypoint arrow, live tuning panel
+- **Four lighting presets:** day, evening, night and load-shedding (street lamps off, headlights only)
+- **Procedural Web Audio:** engine, road, skid, brake cue, horn and double horn, with mute and volume control
+- **Bangla-first UI** (English toggle), helper toasts, settings panel, end-of-trip summary and records saved in the browser
+- **Touch controls:** steering pad, gas, brake, reverse, handbrake, horn and camera buttons, with safe-area layout for portrait and landscape phones
+- **Stability:** loading screen with progress, visible error overlay with Retry, model-load error list with retry, FPS + console-error overlay
 - **No dependencies, no bundler** — Three.js comes from a CDN via an import map
 
 ## Quick start
@@ -35,21 +52,52 @@ npx serve -l 8000
 Then open **http://localhost:8000**. Opening the file directly with `file://` will not
 work — ES modules and `fetch()` on the GLB files both need HTTP.
 
+Check that every referenced model and texture is on disk (recommended before deploy):
+
+```shell
+npm run check
+```
+
 ## Controls
 
 | Key | Action |
 | --- | --- |
 | `W` `A` `S` `D` / arrow keys | Throttle, steer, brake / reverse |
 | `Space` | Handbrake (kicks the rear out) |
+| `E` | Horn (press twice quickly for the double horn) |
 | `C` | Camera: chase → hood → orbit |
 | `P` | Autopilot |
-| `O` | AI opponents on/off |
+| `O` | AI traffic on/off |
 | `G` | Best-lap ghost |
 | `M` / `R` | Minimap / racing line |
-| `L` / `N` | Headlights / day–night |
+| `L` / `N` | Headlights / lighting preset (day → evening → night → load-shedding) |
 | `T` / `V` | Tuning panel / waypoint debug |
-| `F` / `H` | Performance stats / help |
-| `Backspace` | Put the car back on the road |
+| `F` | FPS + runtime console error overlay |
+| `H` | Help panel |
+| `X` | Mute / unmute audio |
+| `Q` | Settings panel (Esc closes it) |
+| `Backspace` | Put the vehicle back on the road |
+
+On touch devices the on-screen steering pad and pedals appear after Start: steering
+pad on the left; gas, brake, reverse, handbrake, horn and camera on the right. The
+layout follows the notch and home-indicator safe areas in both portrait and landscape.
+
+## Settings and saved data
+
+Open **Settings** (`Q` or the gear button in the HUD) for language (বাংলা / English),
+mute, volume, vibration, lighting preset, AI traffic density, graphics quality
+(Auto / Low-end / High) and touch control mode. **Low-end** caps the device pixel ratio
+at 1.5, turns shadows off and limits traffic to one rival.
+
+Storage keys are split on purpose:
+
+- `racetrack.car.v1`, `racetrack.scenario.v1`, `racetrack.tuning-preset.v2`,
+  `racetrack.lap-times.v2`, `racetrack.ghost.v2` — the original saves, left untouched.
+- `mogdotrack.settings.v1`, `mogdotrack.records.v1` — Mogdo Track settings and best
+  fare / distance / route time / top speed. The reset buttons in Settings clear only
+  keys that start with `mogdotrack.`.
+
+No PWA manifest, service worker or APK wrapper is included in this release.
 
 ## Free Roam
 
@@ -104,24 +152,30 @@ then stand 8 cm proud, which reads as a kerb.
 
 The entire city costs **14 extra draw calls** — one InstancedMesh per model type.
 
-## Deploying to GitHub Pages
+## Deploying to Netlify
 
-The game is fully static and runs on Pages unchanged.
+Mogdo Track is a pure static site. `netlify.toml` sets the publish directory to the
+repository root, adds basic security headers and long cache headers for model and
+image assets. There is no build command, no service worker and no offline cache.
 
-1. Repository → **Settings → Pages → Source: GitHub Actions**
-2. Push to `main` — [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml)
-   does the rest.
+**Option A — Git deploy (recommended):**
 
-The workflow deliberately stages only the runtime files (GLB models, previews, `src/`,
-HTML/CSS). The Car Kit's FBX and OBJ variants and `assets/car.glb` stay in the
-repository but are not published: **~7 MB instead of ~29 MB**.
+1. In Netlify: **Add new site → Import an existing project** → pick this repository.
+2. Build command: leave empty. Publish directory: `.` (already set in `netlify.toml`).
+3. Deploy. Every push to the production branch republishes the site.
 
-Two things that otherwise trip Pages up:
+**Option B — Drag and drop:**
 
-- `.nojekyll` sits in the repository root, or Jekyll filters paths out.
-- The asset path contains a space (`Models/GLB format/`). That works URL-encoded but is
-  easy to break when restructuring, so `npm run check` (and the workflow step) verifies
-  that every model referenced by the catalogs is actually shipped.
+1. Run `npm run check` first so no referenced model is missing.
+2. Drag the project folder onto the Netlify **Deploys** page.
+
+After deploy, open the site and confirm in the browser console that there are no 404
+errors for `.glb`, `.png` or module files.
+
+The repository also still contains the GitHub Pages workflow
+([`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml)) from the
+upstream base. It stages only runtime files (GLB models, previews, `src/`, HTML/CSS)
+and skips the Car Kit's FBX/OBJ source formats.
 
 ## Project layout
 
@@ -173,6 +227,9 @@ in [`src/config/vehicleConfig.js`](src/config/vehicleConfig.js).
 (City Circuit) and `FREEROAM_LAYOUT` (Free Roam) in
 [`src/config/cityCatalog.js`](src/config/cityCatalog.js).
 
+**Branding** — the page title and meta tags live in [`index.html`](index.html). The
+start screen and HUD brand labels are also in `index.html`, styled by [`style.css`](style.css).
+
 ## Coordinate system
 
 Forward is `+Z`, up is `+Y`, which puts the car's **left** side on `+X`
@@ -198,6 +255,26 @@ Both kits texture their models with a file called `colormap.png` — but they ar
 different palettes**. [`src/core/assetLoader.js`](src/core/assetLoader.js) therefore
 shares material and texture *per kit* (keyed by directory) rather than globally.
 
+## MIT Licensing & Attribution
+
+Mogdo Track (মুক্ত ট্র্যাক) is released under the **MIT License only**. No Apache-2.0
+license is added, and no other license is mixed in. See [`LICENSE`](LICENSE) and
+[`NOTICE`](NOTICE) for the full text.
+
+Both layers below are distributed under the same MIT License:
+
+| Layer | Owner | License |
+| --- | --- | --- |
+| **Upstream base:** RaceTrack (Three.js car game) — source code and architecture | RaceTrack contributors | MIT (original `LICENSE` preserved intact) |
+| **Upstream 3D assets:** Kenney Car Kit and Kenney Starter Kit: City Builder models, textures and previews | Kenney (kenney.nl) | CC0 1.0 Universal |
+| **Downstream customization:** Mogdo Track / মুক্ত ট্র্যাক — rebranding, hosting baseline and planned gameplay upgrades | Soriful Islam Mogdo / Mogdo Studio | MIT |
+
+- The original upstream MIT copyright notice in [`LICENSE`](LICENSE) is kept unchanged.
+- Attribution for the upstream base, CC0 assets and the Mogdo Track customization layer
+  is recorded in [`NOTICE`](NOTICE).
+- Three.js is loaded from a CDN and is not redistributed in this repository; it is also
+  MIT licensed.
+
 ---
 
-<div align="center"><b>Have a good run 🏎️</b></div>
+<div align="center"><b>শুভ যাত্রা · Have a safe trip 🚌</b></div>
