@@ -15,10 +15,13 @@ import { addTrackObstacles } from './obstacles.js';
 import { createSceneMaterials } from './materials.js';
 import {
   addGuardrails,
+  addHillRoad,
   addTrackMesh,
   buildRacingLine,
+  createHillRoadSpec,
   createTrackCurve,
   sampleCenterline,
+  HILL,
 } from './track.js';
 import { addWeatherEffects } from './weather.js';
 import { disposeObject3D } from '../core/disposal.js';
@@ -361,11 +364,14 @@ function buildTrafficLoop(streetEvery, ringCells) {
 }
 
 /** City free roam: the whole grid, no circuit, no lap timing. */
-async function createFreeRoamWorld(base, materials, { carId, rivalCount }) {
+async function createFreeRoamWorld(base, materials, { carId, rivalCount, lowEnd = false }) {
   const { scene, camera } = base;
 
   addGroundAndTerrain(scene, materials, { city: true });
-  const city = await addCity(scene, null, FREEROAM_LAYOUT);
+  const freeroamLayout = lowEnd
+    ? { ...FREEROAM_LAYOUT, radiusX: Math.round(FREEROAM_LAYOUT.radiusX * 0.72), radiusZ: Math.round(FREEROAM_LAYOUT.radiusZ * 0.72) }
+    : FREEROAM_LAYOUT;
+  const city = await addCity(scene, null, freeroamLayout);
 
   // Spawn on a street running north-south, a little out from the centre.
   const spawnCell = city.streetCells
@@ -402,7 +408,10 @@ async function createFreeRoamWorld(base, materials, { carId, rivalCount }) {
         })
       );
       rival.resetTo(sample.x, sample.z, 0);
-      rival.pace = 0.55;
+      rival.baseMaxSpeed = rival.maxSpeed;
+      rival.baseAccel = rival.accelRate;
+      rival.pace = 0.62;
+      rival.basePace = 0.62;
       rival.laneOffset = 0;
       rival.displayName = entry.name;
       scene.add(rival.group);
@@ -438,16 +447,20 @@ async function createFreeRoamWorld(base, materials, { carId, rivalCount }) {
  * Builds the whole world. `carId` picks the player's model; rivals come from the
  * catalog and are deliberately *different* models so you can tell them apart.
  */
-export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 'city' } = {}) {
+export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 'city', lowEnd = false } = {}) {
   const freeRoam = scenario === 'freeroam';
   const isCity = scenario === 'city' || freeRoam;
   const profiles = isCity ? CITY_PRESETS : COUNTRY_PRESETS;
   const base = createBaseScene(profiles);
+  if (lowEnd) {
+    base.sun.shadow.mapSize.set(512, 512);
+    base.sun.castShadow = false;
+  }
   const { scene, camera } = base;
   const { materials, setMode: setMaterialMode, setWetness, dispose: disposeMaterials } = createSceneMaterials();
 
   if (freeRoam) {
-    const world = await createFreeRoamWorld(base, materials, { carId, rivalCount });
+    const world = await createFreeRoamWorld(base, materials, { carId, rivalCount, lowEnd });
     // Auto lighting runs the day <-> night cycle; fixed presets stay as chosen with N.
     const lightingCtl = createLightingController({
       profiles,
@@ -481,6 +494,8 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
       cityCells: world.city.cells,
       racingPath: world.racingPath,
       racingWaypoints: world.loopWaypoints,
+      hillWaypoints: null,
+      extraPaths: [],
       centerPath: null,
       finishLine: null,
       roadWidth: 7,
@@ -500,6 +515,8 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
       isRaining: world.weather.isRaining,
       dispose() {
         world.weather.dispose();
+        world.car.dispose();
+        for (const rival of world.rivals) rival.dispose();
         disposeObject3D(scene);
         disposeMaterials();
         scene.clear();
@@ -510,8 +527,30 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
   // ── Static world
   addGroundAndTerrain(scene, materials, { city: isCity });
   const curve = createTrackCurve();
+  const mainTotal = curve.getLength();
+
+  // The hill branch leaves and rejoins the main loop on the east side. Its two
+  // junctions need gaps in the main guardrail so a car can drive through them.
+  const hillSpec = createHillRoadSpec(curve);
+  const up = new THREE.Vector3();
+  const hillOpenings = [
+    { u: HILL.junctionA, otherU: 0.04 },
+    { u: HILL.junctionB, otherU: 0.96 },
+  ].map(({ u, otherU }) => {
+    const p = curve.getPointAt(u);
+    curve.getTangentAt(u, up);
+    const other = hillSpec.curve.getPointAt(otherU);
+    const dx = other.x - p.x;
+    const dz = other.z - p.z;
+    const side = (dx * -up.z + dz * up.x) >= 0 ? 1 : -1;
+    const s = u * mainTotal;
+    return { side, start: s - HILL.junctionHalf, end: s + HILL.junctionHalf };
+  });
+
   const { roadWidth, finishLine } = addTrackMesh(scene, curve, materials, { isCity });
-  addGuardrails(scene, curve, roadWidth, materials);
+  addGuardrails(scene, curve, roadWidth, materials, hillOpenings);
+  const hillRoad = addHillRoad(scene, curve, materials, lowEnd);
+  const hillPath = createTrackPath(hillRoad.waypoints, { closed: false });
   // 40 poles cover the larger loop (instanced; the real-light pool stays at 4).
   const streetLights = addStreetLights(scene, curve, roadWidth, materials, 40);
 
@@ -522,7 +561,7 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
   // The surroundings are the scenario: a Kenney city grid, or the original tree ring.
   let cityStats = null;
   if (isCity) {
-    const city = await addCity(scene, centerPath);
+    const city = await addCity(scene, centerPath, lowEnd ? { lowEnd: true } : {});
     cityStats = city.stats;
   } else {
     addBackgroundTrees(scene, materials);
@@ -569,6 +608,9 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
       );
       rival.resetTo(pose.x, pose.z, pose.heading);
       rival.pace = entry.pace;
+      rival.basePace = entry.pace;
+      rival.baseMaxSpeed = rival.maxSpeed;
+      rival.baseAccel = rival.accelRate;
       rival.laneOffset = laneOffsets[i % laneOffsets.length];
       rival.displayName = entry.name;
       scene.add(rival.group);
@@ -616,6 +658,9 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
     centerPath,
     racingPath,
     racingWaypoints,
+    hillRoad,
+    hillWaypoints: hillRoad.waypoints,
+    extraPaths: [{ path: hillPath, corridor: hillRoad.corridor }],
     roadWidth,
     finishLine,
     startPose: start,
@@ -635,6 +680,8 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
     isRaining: weather.isRaining,
     dispose() {
       weather.dispose();
+      car.dispose();
+      for (const rival of rivals) rival.dispose();
       disposeObject3D(scene);
       disposeMaterials();
       scene.clear();

@@ -34,16 +34,19 @@ not part of this release and are planned for v1.0+.
 - **Two play styles:** *Free drive* (roam or race laps) and ***Stop-to-stop bus*** (a six-stop route with passengers, fare in ৳, damage and a trip summary)
 - **16 playable vehicles** from the Kenney Car Kit, including two bus / coach presets with their own physics, plus a separate seat count for the route
 - **Vehicle physics** with Ackermann steering, slip-angle drift, a grip limit, load transfer and suspension
-- **AI traffic** with own models, lanes and rear-end detection; density is low / medium / high
+- **AI traffic** with own models, lane following, lane changes around slower cars, guardrail containment and a lap counter per rival. Density is low / medium / high (5 / 7 / 8 active rivals). Two speed tiers: **cruise traffic** in Free Roam and the bus route, and **competitive race rivals** on the circuits, still slower than the player's cars so overtaking has clear headroom
 - **Lap timing** including sector checkpoints, track-limit detection, a stored best-time table and a **ghost** of your fastest lap
+- **Coins and points:** 44 spinning coins (24 on low-end devices) along the racing line with sound, HUD counter and respawn; **+5** per coin, **+100** per valid lap and **+200** bonus for a lap finished in first place. Score is saved in `mogdotrack.score.v1` and shown in a compact HUD counter and the Settings records list
 - **Obstacles** (cones, crates, debris) that fly off and cost you momentum when you clip them
 - **Wide city-corridor circuit** (639 m lap, about 200 × 170 m): 15 m road, gentle sweeping bends, continuous guardrails with six bus-stop openings and lay-bys, smooth wall sliding (no bounce) and a quick Unstuck (`U` / HUD / touch button)
+- **Bigger map:** the city grid now reaches about 216 × 180 m (with staggered secondary streets for branching side streets), and a **230 m elevated hill / mountain branch road** (climbing to about 15 m with its own continuous guardrails, pillars and hill) leaves the east side of the loop and rejoins it further north. The main loop and all six bus stops stay intact
+- **Stable handling:** speed-sensitive steering capped by available grip (no instant spin-out at speed), firmer braking, and strict continuous rail containment for both the player and AI (the car slides along the rail and is never pushed outside the track)
 - **Guardrails and building collision**, minimap with route stops and a waypoint arrow, live tuning panel
 - **Four lighting presets:** day, evening, night and load-shedding (street lamps off, headlights only)
 - **Procedural Web Audio:** engine, road, skid, brake cue, horn and double horn, with mute and volume control
 - **Bangla-first UI** (English toggle), helper toasts, settings panel, end-of-trip summary and records saved in the browser
 - **Touch controls:** sticky analog steering pad (dead zone, clamp, progressive rate, smooth return to centre), driver-style gas / brake pedals, reverse, handbrake, horn, camera and Unstuck buttons, with safe-area layout for portrait and landscape phones
-- **Stability:** loading screen with progress, visible error overlay with Retry, model-load error list with retry, FPS + console-error overlay
+- **Stability:** loading screen with progress, visible error overlay with Retry, model-load error list with retry, FPS + console-error overlay, WebGL context fallback on weak phones, guard for a lost GPU context, and resource disposal on page leave
 - **No dependencies, no bundler** — Three.js comes from a CDN via an import map
 
 ## Quick start
@@ -77,6 +80,7 @@ npm run check
 | `G` | Best-lap ghost |
 | `M` / `R` | Minimap / racing line |
 | `L` / `N` | Headlights / lighting preset (day → evening → night → load-shedding) |
+| `Y` | Rain on / off (wet road) |
 | `T` / `V` | Tuning panel / waypoint debug |
 | `F` | FPS + runtime console error overlay |
 | `H` | Help panel |
@@ -93,25 +97,34 @@ portrait and landscape.
 
 ## Settings and saved data
 
-Open **Settings** (`Q` or the gear button in the HUD) for language (বাংলা / English),
-mute, volume, vibration, lighting preset, AI traffic density, graphics quality
-(Auto / Low-end / High) and touch control mode. **Low-end** caps the device pixel ratio
-at 1.5, turns shadows off and limits traffic to one rival.
+Open **Settings** (`Q`) for language (বাংলা / English), mute, volume, vibration,
+lighting preset, weather, AI traffic density, graphics quality (Auto / Low-end / High)
+and touch control mode.
+
+**Low-end mode** (chosen automatically on phones, 2–4 GB RAM devices and two-core
+machines, or set by hand) trades detail for stable frame pacing:
+
+- DPR capped at **1.25** (high quality uses 2)
+- shadows off, basic shadow map on desktop low-end
+- traffic limited to **5 rivals**
+- city grid built at **72 %** extent, **24 coins** instead of 44, no shader-error checks
+- smaller WebGL buffers and no exhaust particles on AI cars
 
 Storage keys are split on purpose:
 
 - `racetrack.car.v1`, `racetrack.scenario.v1`, `racetrack.tuning-preset.v2`,
   `racetrack.lap-times.v2`, `racetrack.ghost.v2` — the original saves, left untouched.
-- `mogdotrack.settings.v1`, `mogdotrack.records.v1` — Mogdo Track settings and best
-  fare / distance / route time / top speed. The reset buttons in Settings clear only
-  keys that start with `mogdotrack.`.
+- `mogdotrack.settings.v1`, `mogdotrack.records.v1`, `mogdotrack.score.v1` — Mogdo
+  Track settings, best fare / distance / route time / top speed, and the coin / lap /
+  race-win score. The reset buttons in Settings clear only keys that start with
+  `mogdotrack.`.
 
 No PWA manifest, service worker or APK wrapper is included in this release.
 
 ## Free Roam
 
-No circuit, no timing: the city fills a 224 × 224 metre grid, you start at an
-intersection and drive wherever you like. The HUD turns into a trip computer —
+No circuit, no timing: the city fills a 256 × 256 metre grid with branching side
+streets, you start at an intersection and drive wherever you like. The HUD turns into a trip computer —
 distance, elapsed time and top speed instead of laps.
 
 Three things make this mode different from the circuits:
@@ -124,9 +137,9 @@ Three things make this mode different from the circuits:
 - **The shadow box travels.** The shadow map covers about 90 m; the city is 224 m
   across. Rather than inflate the map (and throw away its resolution), the sun and its
   shadow frustum follow the car.
-- **The opponents become traffic.** They drive a closed loop through the street grid
-  that is generated as an ordinary `trackPath`, so the pure-pursuit driver, the minimap
-  and the rear-end detection all keep working unchanged.
+- **The opponents become cruise traffic.** They drive a closed loop through the street
+  grid at a calm speed tier, using the same `trackPath` driver and lane logic as the
+  circuit rivals.
 
 The minimap shows the street layout instead of a racing line, and `Backspace` drops you
 back onto the nearest street if you wedge yourself somewhere.
@@ -145,10 +158,19 @@ and decides from that:
 | inside the oval | park, with a fountain at its centre |
 | otherwise | city block: street, building or green space |
 
-The street network auto-tiles: every street cell reads its four neighbours as a bitmask
-and picks straight, corner, T-junction or crossroads with the matching rotation, so the
+The street network uses two grids: a main street every 4 cells and a staggered
+secondary street every 9 cells (offset by 4), which creates branching side streets and
+avenues around the loop. Every street cell reads its four neighbours as a bitmask and
+picks straight, corner, T-junction or crossroads with the matching rotation, so the
 grid closes off cleanly where it meets the circuit. Placement is driven by a hash, so
 the city looks identical on every reload.
+
+The **hill branch** is a separate open `trackPath` (230 m) built in
+[`src/scene/track.js`](src/scene/track.js). It meets the main centre line at two
+junctions (about 40 % and 53 % of the loop), where the main guardrail has matching
+openings. The collision system keeps the car inside whichever path it is most inside
+of, and sets the car's height from that path, so the climb and descent work without a
+third physics dimension. A lap taken over the hill still counts.
 
 The same generator builds Free Roam; it just skips the track query.
 
@@ -213,13 +235,16 @@ src/
 │   ├── instancing.js           InstancedMesh helpers
 │   ├── trackPath.js            Allocation-free track geometry queries
 │   ├── pathDriver.js           Pure-pursuit driver (autopilot + AI)
-│   ├── collisionSystem.js      Props, guardrail corridor, buildings
+│   ├── collisionSystem.js      Props, guardrail containment, buildings
+│   ├── aiRivalsController.js   Rival driver, lanes, levels, lap counting, speed tiers
+│   ├── coins.js                Coin field and persistent score storage
 │   ├── lapController.js        Lap times, checkpoints, ghost sampling
 │   └── …                       Camera, loop, renderer, audio, tuning, minimap
 ├── scene/
 │   ├── createScene.js          Assembles the world per game mode
 │   ├── city.js                 City grid, street auto-tiling, building collision
-│   ├── track.js                Road surface, kerbs, wall guardrails, stop openings
+│   ├── track.js                Road surface, kerbs, guardrails, stop openings, hill branch
+│   ├── coinField.js            Instanced coin rendering
 │   ├── materials.js            Shared materials
 │   └── …                       Terrain, lighting, props, weather
 └── ui/
@@ -242,9 +267,14 @@ from `Previews/<id>.png` automatically:
 in [`src/config/vehicleConfig.js`](src/config/vehicleConfig.js).
 
 **Track** — the circuit is a large city-corridor loop (about 200 × 170 m, 15 m wide,
-four wide sweeping bends). Its control points and widths live in `CONTROL_POINTS` and
-`TRACK` in [`src/scene/track.js`](src/scene/track.js). Guardrails are continuous wall
-ribbons with a clean opening at each bus stop on the right-hand side.
+four wide sweeping bends) plus the elevated hill branch (`HILL` and `createHillRoadSpec`).
+Its control points and widths live in `CONTROL_POINTS` and `TRACK` in
+[`src/scene/track.js`](src/scene/track.js). Guardrails are continuous wall ribbons with
+a clean opening at each bus stop and at the two hill junctions.
+
+**Scoring** — coin, lap and win point values live at the top of
+[`src/core/coins.js`](src/core/coins.js). Rival speed tiers and lanes live in
+`SPEED_TIERS` in [`src/core/aiRivalsController.js`](src/core/aiRivalsController.js).
 
 **City** — block size, street spacing, green ratio and extent live in `CITY_LAYOUT`
 (City Circuit) and `FREEROAM_LAYOUT` (Free Roam) in

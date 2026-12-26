@@ -89,6 +89,14 @@ function pickWeighted(list, roll) {
  */
 export async function addCity(scene, centerPath, options = {}) {
   const layout = { ...CITY_LAYOUT, ...options };
+  // Low-memory devices: keep the streets, drop the far blocks that cost instances.
+  if (options.lowEnd) {
+    layout.radiusX = Math.round(layout.radiusX * 0.72);
+    layout.radiusZ = Math.round(layout.radiusZ * 0.72);
+  } else if (options.expand) {
+    layout.radiusX = Math.round(layout.radiusX * options.expand);
+    layout.radiusZ = Math.round(layout.radiusZ * options.expand);
+  }
   const freeRoam = !centerPath;
 
   // ── Load every tile once and flatten it for instancing
@@ -147,8 +155,15 @@ export async function addCity(scene, centerPath, options = {}) {
   // ── Pass 2: assign roles
   // Order matters: the infield is never more than ~12 m from the centre line, so a
   // sidewalk test placed first would swallow the whole park.
+  const onStreetCell = (gx, gz) => (
+    gx % layout.streetEvery === 0
+    || gz % layout.streetEvery === 0
+    || (layout.branchEvery > 0
+      && (gx % layout.branchEvery === layout.branchOffset || gz % layout.branchEvery === layout.branchOffset))
+  );
+
   for (const cell of cells.values()) {
-    const onStreet = cell.gx % layout.streetEvery === 0 || cell.gz % layout.streetEvery === 0;
+    const onStreet = onStreetCell(cell.gx, cell.gz);
 
     if (freeRoam) {
       // Open parkland past `parkRing` keeps the skyline from ending in a wall of

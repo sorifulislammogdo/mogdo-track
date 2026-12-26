@@ -15,7 +15,7 @@ export function createSoundController(car, options = {}) {
 
   if (!AudioCtx) {
     return {
-      update() {}, unlock: () => Promise.resolve(), impact() {}, brakeCue() {}, horn() {}, doubleHorn() {},
+      update() {}, unlock: () => Promise.resolve(), impact() {}, brakeCue() {}, horn() {}, doubleHorn() {}, coin() {},
       isReady: () => false, setMuted(next) { muted = !!next; }, isMuted: () => muted,
       setVolume(v) { volume = v; }, volume: () => volume, dispose() {},
     };
@@ -180,6 +180,30 @@ export function createSoundController(car, options = {}) {
     hornPulse(0.24, 0.16, 0.22);
   }
 
+  /** Short bright two-note chime for a collected coin. */
+  function coin() {
+    if (!ctx || ctx.state !== 'running' || muted || !nodes) return;
+    const now = ctx.currentTime;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+    gain.connect(nodes.master);
+    for (const [freq, delay] of [[1046.5, 0], [1568, 0.07]]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + delay);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now + delay);
+      g.gain.linearRampToValueAtTime(1, now + delay + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + delay + 0.22);
+      osc.connect(g);
+      g.connect(gain);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.24);
+    }
+  }
+
   /** Brake hiss/shudder when the brakes go on at speed. */
   function brakeCue() {
     if (!ctx || ctx.state !== 'running' || muted || !nodes) return;
@@ -210,6 +234,7 @@ export function createSoundController(car, options = {}) {
     brakeCue,
     horn,
     doubleHorn,
+    coin,
     isReady: () => !!ctx && ctx.state === 'running' && !muted,
     setMuted(next) {
       muted = !!next;

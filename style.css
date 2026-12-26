@@ -78,6 +78,23 @@ canvas { display: block; width: 100%; height: 100%; }
 }
 .hud__brand span { color: var(--text-dim); text-transform: none; }
 
+.hud__score {
+  display: flex;
+  gap: 10px;
+  margin: -4px 0 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.hud__score-item b { color: var(--accent-warm); font-weight: 700; }
+.hud__score.is-pop { animation: score-pop 260ms ease-out; }
+@keyframes score-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.12); color: var(--accent); }
+  100% { transform: scale(1); }
+}
+
 .hud__speed {
   display: flex;
   align-items: baseline;
@@ -1046,6 +1063,7 @@ kbd {
     top: max(8px, env(safe-area-inset-top, 0px));
   }
   .hud__brand { font-size: 9px; margin-bottom: 5px; }
+  .hud__score { font-size: 10px; gap: 8px; margin: -2px 0 4px; }
   .hud__speed-value { font-size: 28px; }
   .hud__stats { gap: 3px 8px; font-size: 10px; }
   .chips { display: none; }
@@ -1127,6 +1145,7 @@ kbd {
   }
   .hud__speed-value { font-size: 24px; }
   .hud__brand { display: none; }
+  .hud__score { grid-column: 1; grid-row: 4; margin: 2px 0 0; font-size: 9.5px; }
   .chips { display: none; }
   .help { display: none !important; }
   .minimap {
@@ -1168,4 +1187,6 @@ kbd {
 
 @media (pointer: coarse) {
   .touch__btn { -webkit-touch-callout: none; }
+  /* On touch screens the keyboard help panel would sit over the steering pad. */
+  .help { display: none !important; }
 }

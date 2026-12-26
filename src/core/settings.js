@@ -106,7 +106,9 @@ export function isLowEndDevice() {
   const touch = coarse || (navigator.maxTouchPoints || 0) > 0;
   const memory = navigator.deviceMemory;
   const cores = navigator.hardwareConcurrency || 8;
+  // 4 GB (or less) RAM is the low-memory / crash-prone class: always low-end.
   if (memory !== undefined && memory <= 4) return true;
+  if (cores <= 2) return true;
   return touch && cores <= 4;
 }
 

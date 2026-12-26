@@ -656,8 +656,17 @@ export default class Vehicle {
       if (Math.abs(this.steerInput) < 0.002) this.steerInput = 0;
     }
 
+    // Speed-sensitive lock, capped by available grip. Without the grip cap the
+    // front wheels could ask for far more lateral acceleration than the tyres can
+    // give at speed, so every corner instantly saturated the grip limit and the car
+    // slid wide. The cap keeps full steering authority while the tyres still hold.
     const speedRatio = Math.min(Math.abs(this.speed) / this.maxSpeed, 1);
-    const steerLimit = THREE.MathUtils.lerp(this.maxSteer, this.maxSteer * 0.32, speedRatio * speedRatio);
+    let steerLimit = THREE.MathUtils.lerp(this.maxSteer, this.maxSteer * 0.5, speedRatio * speedRatio);
+    const v = Math.abs(this.speed);
+    if (v > 4) {
+      const gripCap = Math.atan((this.gripLimit * 0.95 * this.wheelBase) / (v * v));
+      steerLimit = Math.max(this.maxSteer * 0.14, Math.min(steerLimit, gripCap));
+    }
     this.steerAngle = this.steerInput * steerLimit;
   }
 
@@ -748,7 +757,7 @@ export default class Vehicle {
     if (Math.abs(rawLatAcc) > gripLimit) {
       yaw = (gripLimit * Math.sign(rawLatAcc)) / Math.max(Math.abs(this.speed), 0.1);
       this._latAcc = gripLimit * Math.sign(rawLatAcc);
-      this.speed *= Math.pow(0.992, 60 * dt); // tyres scrub speed when saturated
+      this.speed *= Math.pow(0.996, 60 * dt); // tyres scrub speed when saturated
       this._skidding = true;
     } else {
       this._skidding = false;
@@ -862,7 +871,15 @@ export default class Vehicle {
     this._exhaustParticles?.material.dispose();
     this._exhaustParticles?.removeFromParent();
     if (this._lampMaterials) for (const mat of Object.values(this._lampMaterials)) mat.dispose();
+    // Light-beam cones are created per vehicle that has real-time lights (the player).
+    for (const cone of this._beamCones) {
+      cone.geometry?.dispose();
+      cone.material?.dispose();
+      cone.removeFromParent();
+    }
+    this._beamCones.length = 0;
     this.group.removeFromParent();
+    this.group.clear();
   }
 
   get isSkidding() { return this._skidding; }

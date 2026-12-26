@@ -31,7 +31,7 @@ export const vehicleConfig = {
     maxSteerDeg: 32,
     steerSpeed: 3.5,
     steerReturnHalfLife: 0.1,
-    gripLimit: 14,
+    gripLimit: 17,
     slipFactor: 0.18,
   },
   suspension: {

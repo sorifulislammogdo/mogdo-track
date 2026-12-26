@@ -50,7 +50,57 @@ export function sampleCenterline(curve, count = 256) {
   const out = [];
   for (let i = 0; i < count; i++) {
     const p = curve.getPointAt(i / count);
-    out.push(new THREE.Vector3(p.x, 0, p.z));
+    out.push(new THREE.Vector3(p.x, p.y || 0, p.z));
+  }
+  return out;
+}
+
+/**
+ * Elevated hill / mountain branch road.
+ *
+ * It leaves the main loop on the east side (junction A), climbs around the hill
+ * east of the city, and rejoins the loop further north (junction B). Both ends sit
+ * exactly on the main centre line at y = 0, so driving on or off the branch is
+ * seamless. The main 639 m loop and its six bus stops stay intact.
+ */
+export const HILL = {
+  width: 9,
+  railGap: 0.7,
+  railHeight: 1.0,
+  railThickness: 0.16,
+  junctionA: 0.40,
+  junctionB: 0.53,
+  junctionHalf: 9,
+  centerX: 166,
+  centerZ: 42,
+};
+
+export function createHillRoadSpec(mainCurve) {
+  const pointAt = (u) => mainCurve.getPointAt(u);
+  const a = pointAt(HILL.junctionA);
+  const b = pointAt(HILL.junctionB);
+  const points = [
+    new THREE.Vector3(a.x, 0, a.z),
+    new THREE.Vector3(a.x + 22, 3.5, a.z - 6),
+    new THREE.Vector3(138, 9, 12),
+    new THREE.Vector3(170, 14, 26),
+    new THREE.Vector3(182, 15.5, 48),
+    new THREE.Vector3(168, 13.5, 70),
+    new THREE.Vector3(140, 9, 82),
+    new THREE.Vector3(106, 4.5, 82),
+    new THREE.Vector3(b.x, 0, b.z),
+  ];
+  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.5);
+  curve.arcLengthDivisions = 240;
+  curve.updateArcLengths();
+  return { curve, a, b };
+}
+
+export function sampleHillCenterline(curve, count = 120) {
+  const out = [];
+  for (let i = 0; i <= count; i++) {
+    const p = curve.getPointAt(i / count);
+    out.push(new THREE.Vector3(p.x, p.y || 0, p.z));
   }
   return out;
 }
@@ -75,7 +125,7 @@ export function buildRacingLine(curve, count = 160, roadWidth = TRACK.trackWidth
 function frameAt(curve, u, tangent) {
   const p = curve.getPointAt(u);
   curve.getTangentAt(u, tangent);
-  return { x: p.x, z: p.z, tx: tangent.x, tz: tangent.z, nx: -tangent.z, nz: tangent.x };
+  return { x: p.x, y: p.y || 0, z: p.z, tx: tangent.x, tz: tangent.z, nx: -tangent.z, nz: tangent.x };
 }
 
 /**
@@ -96,9 +146,10 @@ function buildRibbonGeometry(curve, offsetA, offsetB, y, samples) {
     const az = f.z + f.nz * offsetA;
     const bx = f.x + f.nx * offsetB;
     const bz = f.z + f.nz * offsetB;
+    const ey = y + (f.y || 0);
     const a = i * 6;
-    positions[a] = ax; positions[a + 1] = y; positions[a + 2] = az;
-    positions[a + 3] = bx; positions[a + 4] = y; positions[a + 5] = bz;
+    positions[a] = ax; positions[a + 1] = ey; positions[a + 2] = az;
+    positions[a + 3] = bx; positions[a + 4] = ey; positions[a + 5] = bz;
     normals[a + 1] = 1;
     normals[a + 4] = 1;
 
@@ -357,16 +408,16 @@ function buildRailGeometry(curve, total, offset, side, height, thickness, openin
       const f = frameAt(curve, u, tangent);
       const nx = f.nx * side;
       const nz = f.nz * side;
-      const cx = f.x + nx * offset;
-      const cz = f.z + nz * offset;
       const inner = offset - thickness * 0.5;
       const outer = offset + thickness * 0.5;
       const ix = f.x + nx * inner;
       const iz = f.z + nz * inner;
       const ox = f.x + nx * outer;
       const oz = f.z + nz * outer;
+      const baseY = (f.y || 0) + y0;
+      const topY = (f.y || 0) + height;
       // 0 inner-bottom, 1 inner-top, 2 outer-bottom, 3 outer-top
-      positions.push(ix, y0, iz, ix, height, iz, ox, y0, oz, ox, height, oz);
+      positions.push(ix, baseY, iz, ix, topY, iz, ox, baseY, oz, ox, topY, oz);
       if (k > 0) {
         const a = vertexBase + (k - 1) * 4;
         const b = vertexBase + k * 4;
@@ -396,31 +447,38 @@ function buildRailGeometry(curve, total, offset, side, height, thickness, openin
  * bus can pull in; the left rail runs without a break. Posts are placed only along
  * spans that actually have rail.
  */
-export function addGuardrails(scene, curve, roadWidth, materials) {
+export function addGuardrails(scene, curve, roadWidth, materials, extraOpenings = []) {
   const total = curve.getLength();
   const offset = roadWidth * 0.5 + TRACK.railGap;
   const rightOpenings = STOP_FRACTIONS.map((u) => {
     const centre = u * total;
     return { start: centre - TRACK.stopOpeningHalf, end: centre + TRACK.stopOpeningHalf };
   });
+  // Openings where the hill branch leaves and rejoins the loop.
+  const openingFor = (side) => [
+    ...(side === 1 ? rightOpenings : []),
+    ...extraOpenings.filter((gap) => gap.side === side).map((gap) => ({ start: gap.start, end: gap.end })),
+  ];
+  const leftOpenings = openingFor(-1);
+  const sideOpenings = { 1: openingFor(1), [-1]: leftOpenings };
 
   const group = new THREE.Group();
   group.name = 'guardrails';
   group.add(new THREE.Mesh(
-    buildRailGeometry(curve, total, offset, 1, TRACK.railHeight, TRACK.railThickness, rightOpenings),
+    buildRailGeometry(curve, total, offset, 1, TRACK.railHeight, TRACK.railThickness, sideOpenings[1]),
     materials.rail
   ));
   group.add(new THREE.Mesh(
-    buildRailGeometry(curve, total, offset, -1, TRACK.railHeight, TRACK.railThickness, []),
+    buildRailGeometry(curve, total, offset, -1, TRACK.railHeight, TRACK.railThickness, leftOpenings),
     materials.rail
   ));
 
-  // Posts: every ~3.2 m, skipped inside stop openings.
+  // Posts: every ~3.2 m, skipped inside openings on that side.
   const postPlacements = [];
   const tangent = new THREE.Vector3();
   const postSpacing = 3.2;
   const totalPosts = Math.round(total / postSpacing);
-  const inOpening = (s) => rightOpenings.some((gap) => {
+  const inOpening = (openings, s) => openings.some((gap) => {
     const a = ((gap.start % total) + total) % total;
     const b = ((gap.end % total) + total) % total;
     return a < b ? (s >= a && s <= b) : (s >= a || s <= b);
@@ -430,8 +488,8 @@ export function addGuardrails(scene, curve, roadWidth, materials) {
     const u = s / total;
     const f = frameAt(curve, u, tangent);
     for (const side of [-1, 1]) {
-      const pointS = side === 1 ? ((s % total) + total) % total : s;
-      if (side === 1 && inOpening(pointS)) continue;
+      const pointS = ((s % total) + total) % total;
+      if (inOpening(sideOpenings[side], pointS)) continue;
       postPlacements.push({
         x: f.x + f.nx * side * offset,
         y: 0.5,
@@ -449,4 +507,123 @@ export function addGuardrails(scene, curve, roadWidth, materials) {
 
   scene.add(group);
   return group;
+}
+
+/**
+ * Builds the elevated hill branch: climbing road ribbon, edge lines, guardrails on
+ * both sides, support pillars and the hill itself. Returns the drivable waypoints
+ * (with height) so the collision and lap code can treat it as a real path.
+ */
+export function addHillRoad(scene, mainCurve, materials, lowEnd = false) {
+  const { curve, a, b } = createHillRoadSpec(mainCurve);
+  const total = curve.getLength();
+  const half = HILL.width * 0.5;
+  const group = new THREE.Group();
+  group.name = 'hill-road';
+
+  const samples = lowEnd ? 180 : 260;
+  const road = new THREE.Mesh(buildRibbonGeometry(curve, -half, half, 0.02, samples), materials.road);
+  road.receiveShadow = true;
+  group.add(road);
+
+  // Edge lines along the mountain road.
+  const tangent = new THREE.Vector3();
+  const edgeCount = Math.max(40, Math.round(total / 3.2));
+  const edgeStep = total / edgeCount;
+  const edgeLeft = [];
+  const edgeRight = [];
+  for (let i = 0; i < edgeCount; i++) {
+    const u = i / edgeCount;
+    const f = frameAt(curve, u, tangent);
+    const rotationY = Math.atan2(f.tx, f.tz);
+    const rotationX = -Math.atan2(curve.getTangentAt(u, tangent).y || 0, 1);
+    const inset = half - 0.38;
+    for (const [sign, list] of [[1, edgeLeft], [-1, edgeRight]]) {
+      list.push({
+        x: f.x + f.nx * sign * inset,
+        y: f.y + 0.05,
+        z: f.z + f.nz * sign * inset,
+        rotationY,
+        rotationX,
+        scale: { x: 1, y: 1, z: 1.02 },
+      });
+    }
+  }
+  const edgeGeom = new THREE.BoxGeometry(0.13, 0.02, edgeStep);
+  group.add(buildInstances(edgeGeom, materials.dash, edgeLeft, { name: 'hill-edge-left' }));
+  group.add(buildInstances(edgeGeom, materials.dash, edgeRight, { name: 'hill-edge-right' }));
+
+  // Continuous guardrails on both sides, following the climb.
+  const railOffset = half + HILL.railGap;
+  for (const side of [-1, 1]) {
+    const geom = buildRailGeometry(curve, total, railOffset, side, HILL.railHeight, HILL.railThickness, [], 1.2);
+    group.add(new THREE.Mesh(geom, materials.rail));
+  }
+  const postPlacements = [];
+  const postSpacing = 4.2;
+  const totalPosts = Math.max(2, Math.round(total / postSpacing));
+  for (let i = 0; i < totalPosts; i++) {
+    const f = frameAt(curve, i / totalPosts, tangent);
+    for (const side of [-1, 1]) {
+      postPlacements.push({
+        x: f.x + f.nx * side * railOffset,
+        y: f.y + 0.5,
+        z: f.z + f.nz * side * railOffset,
+        rotationY: Math.atan2(f.tx, f.tz),
+      });
+    }
+  }
+  group.add(buildInstances(
+    new THREE.BoxGeometry(0.14, 1.0, 0.14),
+    materials.post,
+    postPlacements,
+    { name: 'hill-posts' }
+  ));
+
+  // Support pillars wherever the road is more than 1 m above the ground.
+  const pillarPlacements = [];
+  const pillarCount = Math.max(6, Math.round(total / 13));
+  for (let i = 0; i < pillarCount; i++) {
+    const f = frameAt(curve, i / pillarCount, tangent);
+    if (f.y < 1.2) continue;
+    for (const side of [-1, 1]) {
+      const h = f.y;
+      pillarPlacements.push({
+        x: f.x + f.nx * side * (railOffset - 0.3),
+        y: h * 0.5,
+        z: f.z + f.nz * side * (railOffset - 0.3),
+        scale: { x: 0.5, y: h, z: 0.5 },
+      });
+    }
+  }
+  if (pillarPlacements.length) {
+    group.add(buildInstances(
+      new THREE.BoxGeometry(1, 1, 1),
+      materials.post,
+      pillarPlacements,
+      { name: 'hill-pillars', castShadow: false }
+    ));
+  }
+
+  // The hill mound under the climbing road.
+  const hillGeom = new THREE.SphereGeometry(1, 20, 12);
+  const hill = new THREE.Mesh(hillGeom, materials.hill);
+  hill.position.set(HILL.centerX, -1.5, HILL.centerZ);
+  hill.scale.set(52, 15, 50);
+  hill.receiveShadow = true;
+  group.add(hill);
+
+  scene.add(group);
+
+  const waypoints = sampleHillCenterline(curve, 120);
+  const corridor = half + HILL.railGap - HILL.railThickness * 0.5 - 0.04;
+  return {
+    group,
+    curve,
+    waypoints,
+    corridor,
+    junctions: [a, b],
+    totalLength: total,
+    railOffset,
+  };
 }

@@ -9,7 +9,9 @@ import { createGameLoop } from './core/gameLoop.js';
 import { createGhostReplayController } from './core/ghostReplayController.js';
 import { createLapController, formatLapTime } from './core/lapController.js';
 import { createMinimapController } from './core/minimapController.js';
-import { attachResizeHandler, createRenderer, setPixelRatioCap, LOW_END_DPR_CAP } from './core/renderer.js';
+import { attachResizeHandler, createRenderer, setPixelRatioCap, LOW_END_DPR_CAP, loopGuard } from './core/renderer.js';
+import { createScoreboard, createCoinField as createCoinCore, COIN_POINTS, LAP_POINTS, WIN_POINTS } from './core/coins.js';
+import { createCoinFieldVisual } from './scene/coinField.js';
 import { createSoundController } from './core/soundController.js';
 import { createTuningPanel } from './core/tuningPanel.js';
 import { createWaypointDebugController } from './core/waypointDebugController.js';
@@ -55,7 +57,8 @@ async function main() {
     return isLowEndDevice();
   }
 
-  const renderer = createRenderer(dom.canvas, { dprCap: qualityIsLow() ? LOW_END_DPR_CAP : 2 });
+  const startLowEnd = qualityIsLow();
+  const renderer = createRenderer(dom.canvas, { dprCap: startLowEnd ? LOW_END_DPR_CAP : 2, lowEnd: startLowEnd });
   const overlay = createStartOverlay(dom.start, { settings, records });
   window.MogdoBoot?.ready();
 
@@ -75,7 +78,10 @@ async function main() {
   const { carId, scenario, playMode } = await overlay.waitForStart(RIVAL_CARS.map((r) => r.id));
 
   window.MogdoBoot?.status('দুনিয়া তৈরি হচ্ছে… / Building the world…');
-  const world = await createScene({ carId, rivalCount: RIVAL_CARS.length, scenario });
+  // Let the start overlay repaint before the (CPU-heavy) world build starts, so
+  // weak phones do not look frozen during the first seconds.
+  await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  const world = await createScene({ carId, rivalCount: RIVAL_CARS.length, scenario, lowEnd: startLowEnd });
   const { scene, camera, car, rivals } = world;
   renderer.toneMappingExposure = world.exposure();
 
@@ -88,18 +94,33 @@ async function main() {
   const toast = createToast(dom.toast);
   const cameraController = createCameraController(camera, renderer.domElement, car);
   const autopilot = createAutopilotController(car, world.racingPath);
-  const aiRivals = createAIRivalsController(rivals, world.racingPath, car);
+  const aiRivals = createAIRivalsController(rivals, world.racingPath, car, {
+    rails: world.roadWidth >= 10,
+    tier: (!freeRoam && !isRoute) ? 'race' : 'cruise',
+  });
   const standings = createStandings({ path: world.racingPath, aiRivals, car });
   const standingsHud = createStandingsHud(document.getElementById('standings'));
   // No start/finish gate in free roam or on the bus route, so nothing to time there.
   const lap = (!freeRoam && !isRoute)
-    ? createLapController(car, world.finishLine, world.centerPath, { trackWidth: world.roadWidth })
+    ? createLapController(car, world.finishLine, world.centerPath, {
+      trackWidth: world.roadWidth,
+      extraPaths: world.extraPaths,
+    })
     : null;
   const ghost = lap ? createGhostReplayController(scene, car, camera) : null;
   const minimap = createMinimapController(dom.minimap, world.racingWaypoints, car, rivals, {
     cityCells: freeRoam ? world.cityCells : null,
     tile: TILE,
+    extraWaypoints: world.hillWaypoints ? [world.hillWaypoints] : [],
   });
+
+  // ── Coins and persistent score (mogdotrack.score.v1)
+  const score = createScoreboard();
+  let scoreView = score.all();
+  const coins = world.racingPath && world.racingWaypoints?.length
+    ? createCoinCore({ path: world.racingPath, count: startLowEnd ? 24 : 44, laneAlternate: 1.3 })
+    : null;
+  const coinVisuals = coins ? createCoinFieldVisual(scene, coins) : null;
   const waypointDebug = createWaypointDebugController(world.waypointDebugGroup);
   const tuning = createTuningPanel(car);
   const sound = createSoundController(car, { muted: settings.get('muted'), volume: settings.get('volume') });
@@ -108,6 +129,7 @@ async function main() {
     path: world.centerPath,
     roadWidth: world.roadWidth,
     cityCollider: world.cityCollider,
+    extraPaths: world.extraPaths,
   });
 
   const hud = createHud(dom.hud);
@@ -146,6 +168,7 @@ async function main() {
   let standingsVisible = false;
   let lastControlKeys = pressedKeys;
   let settingsPanel = null;
+  let lastCoinToast = 0;
 
   // ── Touch controls
   const touch = createTouchControls(dom.touch, {
@@ -401,7 +424,11 @@ async function main() {
     }
   }
 
-  settingsPanel = createSettingsPanel({ settings, records, onAction: handlePanelAction });
+  settingsPanel = createSettingsPanel({ settings, records, score, onAction: handlePanelAction });
+  score.subscribe((next) => {
+    scoreView = next;
+    if (settingsPanel?.isOpen?.()) settingsPanel.refresh();
+  });
 
   // ── Initial application of settings
   applyLighting(settings.get('lighting'));
@@ -421,6 +448,20 @@ async function main() {
       collisions.update(dt);
       if (lap) lap.update(dt);
       if (route) route.update(dt);
+
+      if (coins) {
+        const picked = coins.update(dt, car.group.position);
+        if (picked.length) {
+          score.add({ points: picked.length * COIN_POINTS, coins: picked.length });
+          sound.coin();
+          hud.popScore();
+          const now = performance.now();
+          if (now - lastCoinToast > 1100) {
+            lastCoinToast = now;
+            toast.show(t('toast.coin', { points: picked.length * COIN_POINTS }), 'best', 900);
+          }
+        }
+      }
 
       odometer += Math.abs(car.speed) * dt;
       if (!lap && !isRoute) driveSeconds += dt;
@@ -443,6 +484,7 @@ async function main() {
       cameraController.update(frameDt);
       car.updateVisuals(frameDt);
       aiRivals.updateVisuals(frameDt);
+      coinVisuals?.update(frameDt);
       collisions.updateProps(frameDt);
       world.updateWeather(frameDt, car.group.position);
       const cycleKey = world.updateDayCycle(frameDt);
@@ -540,12 +582,15 @@ async function main() {
         tuning: tuning.isVisible(),
         lowEnd,
         route: routeHud,
+        score: scoreView,
       });
 
       // Reset before rendering so renderer.info holds *this* frame's counts and stays
       // readable afterwards (handy for the perf overlay and for window.__mogdo probes).
-      renderer.info.reset();
-      renderer.render(scene, camera);
+      if (!loopGuard.contextLost) {
+        renderer.info.reset();
+        renderer.render(scene, camera);
+      }
       perf.update(frameDt);
       endFrame();
     },
@@ -611,9 +656,15 @@ async function main() {
       return;
     }
 
-    const nearest = world.centerPath.nearest(pos.x, pos.z, -1);
+    let nearest = world.centerPath.nearest(pos.x, pos.z, -1);
+    // On the hill branch, put the car back on the branch instead of the main loop.
+    for (const extra of world.extraPaths ?? []) {
+      const branch = extra.path.nearest(pos.x, pos.z, -1);
+      if (branch.distance < nearest.distance && branch.distance <= extra.corridor) nearest = branch;
+    }
     const heading = Math.atan2(nearest.tangentX, nearest.tangentZ);
     car.resetTo(nearest.x, nearest.z, heading);
+    car.group.position.y = nearest.y || 0;
     lap.invalidateLap();
     toast.show(t('toast.backOnTrack'), 'invalid', 2000);
   }
@@ -623,8 +674,17 @@ async function main() {
       toast.show(t(event.checkpointsOk ? 'toast.lapInvalidCut' : 'toast.lapInvalidMissed'), 'invalid');
       return;
     }
+    // Race win: a valid lap finished in first place while rivals are racing.
+    const racing = aiRivals.isEnabled() && aiRivals.activeCount() > 0;
+    const won = racing && standings.playerPosition() === 1;
+    const bonus = won ? WIN_POINTS : 0;
+    score.add({ points: LAP_POINTS + bonus, laps: 1, wins: won ? 1 : 0 });
+    hud.popScore();
     if (event.best) toast.show(t('toast.newBestLap', { time: formatLapTime(event.time) }), 'best', 3200);
     else toast.show(t('toast.lapDone', { lap: lap.lapCount(), time: formatLapTime(event.time) }));
+    if (won) {
+      setTimeout(() => toast.show(t('toast.raceWin', { points: bonus }), 'best', 2600), 1000);
+    }
   }
 
   // ── Go
@@ -649,12 +709,16 @@ async function main() {
     toast.show(hint, '', 3600);
   }, 5200);
 
-  window.addEventListener('beforeunload', () => {
+  let cleanedUp = false;
+  function cleanup() {
+    if (cleanedUp) return;
+    cleanedUp = true;
     loop.stop();
     disposeResize();
     try {
       ghost?.dispose();
       markers?.dispose();
+      coinVisuals?.dispose();
       sound.dispose?.();
       world.dispose();
       clearModelCache();
@@ -662,11 +726,13 @@ async function main() {
     } catch (err) {
       console.warn('[mogdo] cleanup failed', err);
     }
-  });
+  }
+  window.addEventListener('beforeunload', cleanup);
+  window.addEventListener('pagehide', cleanup);
 
   // Small debug handle; keeps the console useful without leaking globals everywhere.
-  window.__race = { world, loop, renderer, car, lap, perf, collisions, freeRoam, route, standings };
-  window.__mogdo = { settings, records, route, summary, settingsPanel, cameraController, applyLighting, applyQuality, touch, resetToTrack };
+  window.__race = { world, loop, renderer, car, lap, perf, collisions, freeRoam, route, standings, aiRivals, coins, score };
+  window.__mogdo = { settings, records, score, route, summary, settingsPanel, cameraController, applyLighting, applyQuality, touch, resetToTrack };
 }
 
 /** mm:ss for trip timers. */

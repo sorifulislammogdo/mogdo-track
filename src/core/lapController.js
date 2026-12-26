@@ -39,6 +39,21 @@ function saveStoredTimes(times) {
 export function createLapController(car, finishLine, path, options = {}) {
   const trackWidth = Math.max(2.5, options.trackWidth || 7);
   const offTrackCut = trackWidth * 0.62;
+  // Branch roads (the hill section) count as on-track, so a lap taken over the
+  // mountain is still valid.
+  const extraPaths = options.extraPaths ?? [];
+  const extraResults = extraPaths.map(() => createResult());
+  const extraHints = extraPaths.map(() => -1);
+
+  function onExtraPath(x, z) {
+    for (let i = 0; i < extraPaths.length; i++) {
+      const extra = extraPaths[i];
+      const near = extra.path.nearest(x, z, extraHints[i], extraResults[i]);
+      extraHints[i] = near.segment;
+      if (near.distance <= extra.corridor) return true;
+    }
+    return false;
+  }
 
   const gateCenter = finishLine.center.clone();
   const gateTangent = finishLine.tangent.clone().setY(0).normalize();
@@ -79,7 +94,7 @@ export function createLapController(car, finishLine, path, options = {}) {
     trackDistance = nearest.distance;
     progress = nearest.s / path.totalLength;
 
-    if (trackDistance > offTrackCut) lapValid = false;
+    if (trackDistance > offTrackCut && !onExtraPath(pos.x, pos.z)) lapValid = false;
 
     // Sector checkpoints: you must pass through all of them for a lap to count.
     visited.add(Math.min(CHECKPOINTS - 1, Math.floor(progress * CHECKPOINTS)));

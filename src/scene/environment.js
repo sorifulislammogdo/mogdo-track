@@ -14,7 +14,7 @@ export function addGroundAndTerrain(scene, materials, { city = false } = {}) {
   // In the city the ground is the base layer under the tile grid, so it is paved;
   // in the country scenario it is the grass the track sits on.
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(400, 400, 1, 1),
+    new THREE.PlaneGeometry(520, 520, 1, 1),
     city ? materials.cityGround : materials.grassOuter
   );
   ground.rotation.x = -Math.PI / 2;

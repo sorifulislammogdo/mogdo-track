@@ -2,39 +2,113 @@ import { createResult } from './trackPath.js';
 import { TRACK } from '../scene/track.js';
 import { STOP_FRACTIONS } from './routeController.js';
 
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+function shortestAngle(from, to) {
+  let delta = (to - from) % (Math.PI * 2);
+  if (delta > Math.PI) delta -= Math.PI * 2;
+  if (delta < -Math.PI) delta += Math.PI * 2;
+  return delta;
+}
+
+/** Half the car's body width, used to keep the shell (not only the centre) inside the rail. */
+export function bodyHalfWidth(car) {
+  return clamp((car.collisionRadius || 1.6) * 0.55, 0.75, 1.45);
+}
+
+/**
+ * Corridor containment against one path. Used for the main loop, the hill branch
+ * and every AI rival, so player and AI follow the same guardrail rules.
+ *
+ * The car is pushed back to the rail surface and its heading is eased along the rail
+ * tangent. Speed is never reflected, so a glancing hit slides instead of bouncing,
+ * and a square-on hit loses most of its speed without being thrown out of the map.
+ */
+export function createPathContainment(path, corridor, options = {}) {
+  const result = createResult();
+  let hint = -1;
+
+  function measure(pos, radiusHalf) {
+    const near = path.nearest(pos.x, pos.z, hint, result);
+    hint = near.segment;
+    let limit = corridor - radiusHalf;
+    if (options.bayExtra) limit += options.bayExtra(near, pos);
+    return { near, limit, score: near.distance - limit };
+  }
+
+  /** @returns {null | {normalDot:number, absSpeed:number, y:number}} contact, or null if inside. */
+  function resolve(car, radiusHalf) {
+    const pos = car.group.position;
+    const hit = measure(pos, radiusHalf);
+    pos.y = hit.near.y;
+    if (hit.score <= 0) return null;
+
+    const near = hit.near;
+    const inv = 1 / Math.max(near.distance, 1e-6);
+    const nx = (pos.x - near.x) * inv;
+    const nz = (pos.z - near.z) * inv;
+
+    // Position correction: put the car exactly on the rail surface. A tiny extra
+    // margin keeps numerical drift from leaving it a hair outside on the next step.
+    const push = hit.score + 0.002;
+    pos.x -= nx * push;
+    pos.z -= nz * push;
+
+    const sinH = Math.sin(car.heading);
+    const cosH = Math.cos(car.heading);
+    const normalDot = Math.abs(sinH * nx + cosH * nz);
+    const absSpeed = Math.abs(car.speed);
+
+    // Keep the along-rail velocity; scrub only the into-rail part. A square hit
+    // (normalDot ≈ 1) stops the car, a shallow scrape keeps almost all speed.
+    const keep = Math.max(0, 1 - normalDot * normalDot);
+    const scrub = 0.985;
+    const loss = normalDot * normalDot * 0.35;
+    car.speed *= keep * scrub * (1 - loss);
+
+    // Slide the nose along the rail (in the direction the car is already travelling).
+    const along = sinH * near.tangentX + cosH * near.tangentZ;
+    const dir = along >= 0 ? 1 : -1;
+    const tangentHeading = Math.atan2(near.tangentX * dir, near.tangentZ * dir);
+    const blend = Math.min(0.35, 0.12 + normalDot * 0.3);
+    car.heading += shortestAngle(car.heading, tangentHeading) * blend;
+
+    return { normalDot, absSpeed, y: near.y };
+  }
+
+  return { path, corridor, measure, resolve, limit: (radiusHalf) => corridor - radiusHalf };
+}
+
 /**
  * Two kinds of contact, both allocation-free:
  *
  *  1. Trackside props (cones, boxes, debris) — a squared-distance test against the
  *     instanced prop list, with a knock-away impulse on hit.
- *  2. The guardrails — the car is kept inside a corridor around the centre line.
+ *  2. Guardrails — the car is kept inside a corridor around the nearest drive path
+ *     (main loop or the hill branch), with continuous containment.
  *
- * Wall contact is resolved by projecting the car's velocity onto the rail tangent:
- * the inward (normal) part is removed, and only the along-rail part survives. That
- * gives a smooth slide and, because the velocity is never reflected, no pinball
- * bounce between the left and right rails. A small tangential scrub removes speed
- * slowly while scraping. The right-hand rail has a tapered lay-by pocket at each
- * bus stop, matching the openings in the rail mesh.
+ * `extraPaths` lets the player take a branching road (the hill section). The path
+ * that the car is most inside wins, so switching at a junction is seamless.
  */
 export function createCollisionSystem(car, {
   propGroups = [],
   path = null,
   roadWidth = 7,
   cityCollider = null,
+  extraPaths = [],
 } = {}) {
   // The circuit walls sit at TRACK.railOffset; free roam keeps its old soft corridor.
   const usesRails = !!path && roadWidth >= 10;
   const corridor = usesRails
     ? TRACK.railOffset - TRACK.railThickness * 0.5 - 0.04
     : roadWidth * 0.5 + 1.1;
-  const nearestResult = createResult();
-  let hint = -1;
   let wallCooldown = 0;
 
   const listeners = { prop: [], wall: [] };
   const emit = (type, payload) => { for (const fn of listeners[type]) fn(payload); };
 
   const carRadius = () => car.collisionRadius * 0.62;
+  const radiusHalf = () => bodyHalfWidth(car);
 
   function bayExtra(nearest) {
     if (!usesRails || !path) return 0;
@@ -60,6 +134,15 @@ export function createCollisionSystem(car, {
     return extra;
   }
 
+  const mainContainment = path
+    ? createPathContainment(path, corridor, { bayExtra: usesRails ? bayExtra : null })
+    : null;
+  const containments = mainContainment ? [mainContainment] : [];
+  for (const extra of extraPaths) {
+    if (!extra || !extra.path) continue;
+    containments.push(createPathContainment(extra.path, extra.corridor ?? corridor));
+  }
+
   function hitProps() {
     const pos = car.group.position;
     const px = pos.x;
@@ -69,9 +152,8 @@ export function createCollisionSystem(car, {
     for (const group of propGroups) {
       for (const item of group.items) {
         // `active` props are mid-flight and `resting` ones are already knocked over.
-        // Without this guard the same cone is re-hit on every physics step while the
-        // car overlaps it, scrubbing ~10% of the speed 60 times a second.
         if (item.resting || item.active) continue;
+        if (Math.abs(item.y - pos.y) > 2.2) continue;
 
         const dx = px - item.x;
         const dz = pz - item.z;
@@ -98,46 +180,29 @@ export function createCollisionSystem(car, {
   }
 
   function containInCorridor() {
-    if (!path) return;
+    if (!containments.length) return;
     const pos = car.group.position;
-    const nearest = path.nearest(pos.x, pos.z, hint, nearestResult);
-    hint = nearest.segment;
+    const half = radiusHalf();
 
-    const limit = corridor - carRadius() * 0.5 + bayExtra(nearest);
-    const over = nearest.distance - limit;
-    if (over <= 0) return;
+    // Pick the path the car is most inside of (smallest distance - limit).
+    let chosen = containments[0];
+    let best = chosen.measure(pos, half);
+    for (let i = 1; i < containments.length; i++) {
+      const candidate = containments[i];
+      const m = candidate.measure(pos, half);
+      if (m.score < best.score) {
+        best = m;
+        chosen = candidate;
+      }
+    }
 
-    const inv = 1 / Math.max(nearest.distance, 1e-6);
-    const nx = (pos.x - nearest.x) * inv;
-    const nz = (pos.z - nearest.z) * inv;
-
-    // Push the car out to the rail surface. This is a position correction only:
-    // the velocity below is never reflected, so the car cannot bounce wall to wall.
-    pos.x -= nx * over;
-    pos.z -= nz * over;
-
-    const sinH = Math.sin(car.heading);
-    const cosH = Math.cos(car.heading);
-    const normalDot = Math.abs(sinH * nx + cosH * nz);
-    const absSpeed = Math.abs(car.speed);
-
-    // Keep the along-rail part of the velocity and scrub the inward part.
-    // Glancing contact loses almost nothing; a square-on hit loses most speed.
-    const keep = Math.max(0, 1 - normalDot * normalDot);
-    const scrub = 0.985;
-    car.speed *= keep * scrub;
-
-    // Ease the nose along the rail (aligned with the current direction of travel).
-    const along = sinH * nearest.tangentX + cosH * nearest.tangentZ;
-    const dir = along >= 0 ? 1 : -1;
-    const tangentHeading = Math.atan2(nearest.tangentX * dir, nearest.tangentZ * dir);
-    const blend = Math.min(0.22, normalDot * 0.32);
-    car.heading += shortestAngle(car.heading, tangentHeading) * blend;
+    const contact = chosen.resolve(car, half);
+    if (!contact) return;
 
     // One impact report per ~0.3 s, so scraping does not spam sound and penalty.
-    if (wallCooldown <= 0 && absSpeed > 3 && normalDot > 0.15) {
+    if (wallCooldown <= 0 && contact.absSpeed > 3 && contact.normalDot > 0.15) {
       wallCooldown = 0.3;
-      emit('wall', { speed: absSpeed * normalDot, normalDot });
+      emit('wall', { speed: contact.absSpeed * contact.normalDot, normalDot: contact.normalDot });
     }
   }
 
@@ -199,7 +264,7 @@ export function createCollisionSystem(car, {
     wallCooldown = Math.max(0, wallCooldown - dt);
     if (propGroups.length) hitProps();
     if (cityCollider) hitBuildings();
-    if (path) containInCorridor();
+    if (mainContainment) containInCorridor();
   }
 
   return {
@@ -210,14 +275,7 @@ export function createCollisionSystem(car, {
       const i = list.indexOf(fn);
       if (i >= 0) list.splice(i, 1);
     }; },
-    trackDistance: () => nearestResult.distance,
-    corridorLimit: () => corridor - carRadius() * 0.5,
+    trackDistance: () => mainContainment?.measure(car.group.position, radiusHalf()).near.distance ?? 0,
+    corridorLimit: () => corridor - radiusHalf(),
   };
-}
-
-function shortestAngle(from, to) {
-  let delta = (to - from) % (Math.PI * 2);
-  if (delta > Math.PI) delta -= Math.PI * 2;
-  if (delta < -Math.PI) delta += Math.PI * 2;
-  return delta;
 }

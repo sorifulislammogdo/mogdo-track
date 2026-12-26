@@ -11,8 +11,8 @@ const PLAY_MODES = ['free', 'route'];
 /** Upper bounds used to normalise the stat bars; a little above the fastest car. */
 const STAT_RANGE = {
   maxSpeed: 42,
-  accelRate: 24,
-  gripLimit: 20,
+  accelRate: 26,
+  gripLimit: 26,
 };
 
 /**

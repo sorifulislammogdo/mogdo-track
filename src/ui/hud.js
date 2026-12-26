@@ -46,6 +46,9 @@ export function createHud(root) {
     fare: root.querySelector('#hud-fare'),
     damage: root.querySelector('#hud-damage'),
     stops: root.querySelector('#hud-stops'),
+    score: root.querySelector('#hud-score'),
+    coins: root.querySelector('#hud-coins'),
+    points: root.querySelector('#hud-points'),
   };
 
   const chipDefs = [
@@ -143,6 +146,11 @@ export function createHud(root) {
       el.gauge.style.width = pct;
     }
 
+    if (state.score) {
+      writeText(el.coins, 'coins', String(state.score.coins ?? 0));
+      writeText(el.points, 'points', String(state.score.points ?? 0));
+    }
+
     writeText(el.lap, 'lap', String(state.lap));
     writeText(el.time, 'time', state.time);
     writeText(el.best, 'best', state.best);
@@ -212,6 +220,14 @@ export function createHud(root) {
         chip.removed = true;
         chip.node.remove();
       }
+    },
+    /** Small pop animation on the compact coin / points counter. */
+    popScore() {
+      if (!el.score) return;
+      el.score.classList.remove('is-pop');
+      // Force a reflow so the animation restarts on rapid pickups.
+      void el.score.offsetWidth;
+      el.score.classList.add('is-pop');
     },
     show() { root.hidden = false; },
     hide() { root.hidden = true; },

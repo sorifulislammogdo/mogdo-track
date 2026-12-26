@@ -7,33 +7,39 @@
  * vectors a second. Everything here works on flat Float64Arrays and writes into a
  * caller-owned result object instead.
  */
-export function createTrackPath(waypoints) {
+export function createTrackPath(waypoints, options = {}) {
   const n = waypoints.length;
-  if (n < 3) throw new Error('createTrackPath needs at least 3 waypoints.');
+  const closed = options.closed !== false;
+  if (n < (closed ? 3 : 2)) throw new Error('createTrackPath needs at least 3 waypoints (or 2 for an open path).');
+  const segCount = closed ? n : n - 1;
+  const nextIndex = (i) => (closed ? (i + 1) % n : i + 1);
 
   const xs = new Float64Array(n);
   const zs = new Float64Array(n);
+  const ys = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     xs[i] = waypoints[i].x;
     zs[i] = waypoints[i].z;
+    ys[i] = Number.isFinite(waypoints[i].y) ? waypoints[i].y : 0;
   }
 
-  // cum[i] = arc length from waypoint 0 to waypoint i, cum[n] = full lap length
+  // cum[i] = arc length from waypoint 0 to waypoint i; cum[segCount] = full length
   const cum = new Float64Array(n + 1);
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
+  for (let i = 0; i < segCount; i++) {
+    const j = nextIndex(i);
     cum[i + 1] = cum[i] + Math.hypot(xs[j] - xs[i], zs[j] - zs[i]);
   }
-  const totalLength = cum[n];
+  const totalLength = cum[segCount];
 
   function wrap(s) {
+    if (!closed) return s < 0 ? 0 : (s > totalLength ? totalLength : s);
     const v = s % totalLength;
     return v < 0 ? v + totalLength : v;
   }
 
   /** Projects (px,pz) onto segment i; returns squared distance and writes the hit. */
   function projectSegment(i, px, pz, out) {
-    const j = (i + 1) % n;
+    const j = nextIndex(i);
     const ax = xs[i];
     const az = zs[i];
     const abx = xs[j] - ax;
@@ -51,6 +57,7 @@ export function createTrackPath(waypoints) {
       out.t = t;
       out.x = hx;
       out.z = hz;
+      out.y = ys[i] + (ys[j] - ys[i]) * t;
       out.s = cum[i] + Math.sqrt(lenSq) * t;
       out.distSq = distSq;
       out.distance = Math.sqrt(distSq);
@@ -75,8 +82,11 @@ export function createTrackPath(waypoints) {
     let bestSegment = -1;
 
     if (hint >= 0) {
+      const centre = Math.min(Math.max(hint, 0), segCount - 1);
       for (let k = -window; k <= window; k++) {
-        const i = (((hint + k) % n) + n) % n;
+        const raw = centre + k;
+        const i = closed ? ((raw % n) + n) % n : Math.min(Math.max(raw, 0), segCount - 1);
+        if (!closed && (raw < 0 || raw >= segCount)) continue;
         const d = projectSegment(i, px, pz, null);
         if (d < bestSq) {
           bestSq = d;
@@ -84,9 +94,9 @@ export function createTrackPath(waypoints) {
         }
       }
       // Trust the local result only if it is clearly inside the window.
-      const edge = Math.abs(bestSegment - hint);
-      const wrappedEdge = Math.min(edge, n - edge);
-      if (wrappedEdge < window) {
+      const edge = Math.abs(bestSegment - centre);
+      const checkEdge = closed ? Math.min(edge, n - edge) : edge;
+      if (checkEdge < window) {
         projectSegment(bestSegment, px, pz, out);
         return out;
       }
@@ -94,7 +104,7 @@ export function createTrackPath(waypoints) {
 
     bestSq = Infinity;
     bestSegment = 0;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < segCount; i++) {
       const d = projectSegment(i, px, pz, null);
       if (d < bestSq) {
         bestSq = d;
@@ -110,20 +120,21 @@ export function createTrackPath(waypoints) {
     const target = wrap(s);
     // cum is monotonic → binary search
     let lo = 0;
-    let hi = n;
+    let hi = segCount;
     while (lo + 1 < hi) {
       const mid = (lo + hi) >> 1;
       if (cum[mid] <= target) lo = mid;
       else hi = mid;
     }
-    const i = Math.min(lo, n - 1);
-    const j = (i + 1) % n;
+    const i = Math.min(lo, segCount - 1);
+    const j = nextIndex(i);
     const segLen = Math.max(cum[i + 1] - cum[i], 1e-9);
     const t = (target - cum[i]) / segLen;
     out.segment = i;
     out.t = t;
     out.x = xs[i] + (xs[j] - xs[i]) * t;
     out.z = zs[i] + (zs[j] - zs[i]) * t;
+    out.y = ys[i] + (ys[j] - ys[i]) * t;
     out.s = target;
     return out;
   }
@@ -152,14 +163,16 @@ export function createTrackPath(waypoints) {
 
   return {
     length: n,
+    closed,
     totalLength,
     xs,
     zs,
+    ys,
     nearest,
     sample,
     curvature,
     wrap,
-    pointAt: (i) => ({ x: xs[i % n], z: zs[i % n] }),
+    pointAt: (i) => ({ x: xs[closed ? i % n : Math.min(Math.max(i, 0), n - 1)], z: zs[closed ? i % n : Math.min(Math.max(i, 0), n - 1)] }),
   };
 }
 
@@ -169,6 +182,7 @@ export function createResult() {
     segment: 0,
     t: 0,
     x: 0,
+    y: 0,
     z: 0,
     s: 0,
     distSq: 0,

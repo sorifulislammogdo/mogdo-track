@@ -19,8 +19,13 @@ export function createMinimapController(host, waypoints, playerCar, rivals = [],
   const ctx = canvas.getContext('2d');
   ctx.scale(dpr, dpr);
 
+  // Branch roads (the hill section) are drawn too and count toward the map extent.
+  const extraWaypoints = options.extraWaypoints ?? [];
+
   // In free roam the interesting thing to map is the street grid, not the traffic loop.
-  const extentSource = cityCells ? [...cityCells.values()] : waypoints;
+  const extentSource = cityCells
+    ? [...cityCells.values(), ...extraWaypoints]
+    : [...waypoints, ...extraWaypoints];
 
   let minX = Infinity;
   let maxX = -Infinity;
@@ -70,6 +75,17 @@ export function createMinimapController(host, waypoints, playerCar, rivals = [],
     trackCtx.closePath();
     trackCtx.strokeStyle = 'rgba(132, 186, 255, 0.35)';
     trackCtx.lineWidth = 9;
+    trackCtx.lineJoin = 'round';
+    trackCtx.stroke();
+  }
+
+  for (const branch of extraWaypoints) {
+    if (!branch?.length) continue;
+    trackCtx.beginPath();
+    trackCtx.moveTo(toX(branch[0].x), toY(branch[0].z));
+    for (let i = 1; i < branch.length; i++) trackCtx.lineTo(toX(branch[i].x), toY(branch[i].z));
+    trackCtx.strokeStyle = 'rgba(132, 186, 255, 0.28)';
+    trackCtx.lineWidth = 5;
     trackCtx.lineJoin = 'round';
     trackCtx.stroke();
   }

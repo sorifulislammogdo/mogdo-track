@@ -7,7 +7,7 @@ import { t, applyI18n, getLanguage } from '../config/i18n.js';
  * records and safe resets. Every setting lives in `mogdotrack.settings.v1`; resets
  * only touch `mogdotrack.*` keys and never delete the old `racetrack.*` saves.
  */
-export function createSettingsPanel({ settings, records, onAction = () => {} } = {}) {
+export function createSettingsPanel({ settings, records, score, onAction = () => {} } = {}) {
   const root = document.createElement('section');
   root.className = 'panel settings';
   root.id = 'settings-panel';
@@ -103,6 +103,10 @@ export function createSettingsPanel({ settings, records, onAction = () => {} } =
       <div><dt data-i18n="set.bestDistance"></dt><dd id="set-rec-distance">0.00 km</dd></div>
       <div><dt data-i18n="set.bestTime"></dt><dd id="set-rec-time">--:--</dd></div>
       <div><dt data-i18n="set.topSpeed"></dt><dd id="set-rec-speed">0 km/h</dd></div>
+      <div><dt data-i18n="set.points"></dt><dd id="set-rec-points">0</dd></div>
+      <div><dt data-i18n="set.coins"></dt><dd id="set-rec-coins">0</dd></div>
+      <div><dt data-i18n="set.laps"></dt><dd id="set-rec-laps">0</dd></div>
+      <div><dt data-i18n="set.wins"></dt><dd id="set-rec-wins">0</dd></div>
     </dl>
 
     <h3 class="settings__section" data-i18n="set.actions"></h3>
@@ -133,6 +137,10 @@ export function createSettingsPanel({ settings, records, onAction = () => {} } =
     recDistance: $('#set-rec-distance'),
     recTime: $('#set-rec-time'),
     recSpeed: $('#set-rec-speed'),
+    recPoints: $('#set-rec-points'),
+    recCoins: $('#set-rec-coins'),
+    recLaps: $('#set-rec-laps'),
+    recWins: $('#set-rec-wins'),
     endTrip: $('#set-end-trip'),
     resetRecords: $('#set-reset-records'),
     resetSettings: $('#set-reset-settings'),
@@ -156,6 +164,11 @@ export function createSettingsPanel({ settings, records, onAction = () => {} } =
     el.recDistance.textContent = `${(data.bestDistance / 1000).toFixed(2)} km`;
     el.recTime.textContent = data.bestRouteTime > 0 ? formatClock(data.bestRouteTime) : '--:--';
     el.recSpeed.textContent = `${Math.round(data.topSpeed)} km/h`;
+    const s = score?.all?.() ?? { points: 0, coins: 0, laps: 0, wins: 0 };
+    el.recPoints.textContent = String(s.points);
+    el.recCoins.textContent = String(s.coins);
+    el.recLaps.textContent = String(s.laps);
+    el.recWins.textContent = String(s.wins);
   }
 
   function refresh() {
@@ -215,6 +228,7 @@ export function createSettingsPanel({ settings, records, onAction = () => {} } =
   el.resetRecords.addEventListener('click', () => {
     twoStep(el.resetRecords, 'set.resetRecords', () => {
       records.reset();
+      score?.reset?.();
       refreshRecords();
       onAction('recordsCleared');
     });

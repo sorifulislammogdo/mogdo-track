@@ -7,6 +7,9 @@ import { createResult } from './trackPath.js';
  * `autopilotController` and `aiRivalsController` previously carried two copies of this
  * algorithm plus their own copies of the path maths — ~250 duplicated lines that drifted
  * apart over time. One implementation, parameterised by `pace`, now serves both.
+ *
+ * `setPace()` and `setLane()` let the rival controller change the speed tier and make
+ * the car pick a free lane smoothly, without rebuilding the driver.
  */
 export function createPathDriver(car, path, options = {}) {
   const {
@@ -24,6 +27,9 @@ export function createPathDriver(car, path, options = {}) {
   const aheadResult = createResult();
   const deadband = THREE.MathUtils.degToRad(steerDeadbandDeg);
 
+  let targetPace = pace;
+  let laneTarget = laneOffset;
+  let laneCurrent = laneOffset;
   let hint = -1;
   let trackError = 0;
   let arcLength = 0;
@@ -40,13 +46,16 @@ export function createPathDriver(car, path, options = {}) {
     arcLength = nearest.s;
     lateral = nearest.side;
 
+    // Ease toward the requested lane so a lane change never snaps the target sideways.
+    laneCurrent += (laneTarget - laneCurrent) * 0.08;
+
     const speed = Math.abs(car.speed);
     const lookAhead = Math.min(lookAheadBase + speed * lookAheadPerSpeed, lookAheadMax);
     const ahead = path.sample(nearest.s + lookAhead, aheadResult);
 
     // Optional racing-line offset, perpendicular to the local tangent.
-    const targetX = ahead.x - nearest.tangentZ * laneOffset;
-    const targetZ = ahead.z + nearest.tangentX * laneOffset;
+    const targetX = ahead.x - nearest.tangentZ * laneCurrent;
+    const targetZ = ahead.z + nearest.tangentX * laneCurrent;
 
     // World delta → car-local (+x = left, +z = forward), matching the heading convention.
     const dx = targetX - pos.x;
@@ -61,11 +70,11 @@ export function createPathDriver(car, path, options = {}) {
     const steerNorm = Math.min(Math.abs(desiredSteer) / Math.max(car.maxSteer, 1e-4), 1);
     const severity = path.curvature(nearest.s + lookAhead, lookAhead * 0.45);
 
-    const speedFactor = pace
+    const speedFactor = targetPace
       - severity * cornerCaution
       - steerNorm * 0.28
       - Math.min(trackError * 0.05, 0.2);
-    const desiredSpeed = THREE.MathUtils.clamp(car.maxSpeed * speedFactor, 2.6, car.maxSpeed * pace);
+    const desiredSpeed = THREE.MathUtils.clamp(car.maxSpeed * speedFactor, 2.6, car.maxSpeed * targetPace);
 
     if (desiredSteer > deadband) keys.add('ArrowLeft');
     else if (desiredSteer < -deadband) keys.add('ArrowRight');
@@ -88,5 +97,10 @@ export function createPathDriver(car, path, options = {}) {
     lateral: () => lateral,
     segment: () => hint,
     resetHint: () => { hint = -1; },
+    setPace: (next) => { if (Number.isFinite(next)) targetPace = next; },
+    pace: () => targetPace,
+    setLane: (next) => { if (Number.isFinite(next)) laneTarget = next; },
+    lane: () => laneTarget,
+    snapLane: (next) => { if (Number.isFinite(next)) { laneTarget = next; laneCurrent = next; } },
   };
 }

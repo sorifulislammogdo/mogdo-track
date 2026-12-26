@@ -84,34 +84,40 @@ export const CITY_MODEL_IDS = [
  * that keep tiles off the racing line are irrelevant.
  */
 export const FREEROAM_LAYOUT = {
-  radiusX: 112,
-  radiusZ: 112,
+  radiusX: 128,
+  radiusZ: 128,
   centerZ: 0,
   trackClear: 0,
   sidewalk: 0,
   streetEvery: 4,
+  /** Secondary (offset) street grid: staggered side streets and avenues. */
+  branchEvery: 9,
+  branchOffset: 4,
   greenChance: 0.18,
   falloffStart: 999,
   /** Blocks this far out are parkland instead of buildings, to open up the horizon. */
-  parkRing: 86,
+  parkRing: 100,
   /** Share of straight road tiles that carry lamp posts. */
   lampChance: 0.6,
 };
 
 export const CITY_LAYOUT = {
   /** Half-extent of the built-up area in metres, measured from the track centre. */
-  radiusX: 160,
-  radiusZ: 144,
+  radiusX: 216,
+  radiusZ: 180,
   /** Centre of the city grid (matches the track centre). */
   centerZ: 10,
   /** Nothing at all within this distance of the centre line (road half 7.5 + rail + tile). */
   trackClear: 16,
   /** Pavement ring between `trackClear` and here; blocks start beyond it. */
   sidewalk: 23,
-  /** Every n-th grid line is a street. A value of 5 gives 4x4-cell blocks. */
-  streetEvery: 5,
+  /** Every n-th grid line is a street. A value of 4 gives 3x3-cell blocks. */
+  streetEvery: 4,
+  /** Staggered secondary grid for branching side streets / avenues. */
+  branchEvery: 9,
+  branchOffset: 4,
   /** Chance a non-street block cell becomes green space instead of a building. */
-  greenChance: 0.22,
+  greenChance: 0.2,
   /** Cells further than this from the track are thinned out to save triangles. */
-  falloffStart: 62,
+  falloffStart: 96,
 };
