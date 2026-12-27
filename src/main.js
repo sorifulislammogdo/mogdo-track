@@ -8,6 +8,7 @@ import { createCollisionSystem } from './core/collisionSystem.v2.js';
 import { createGameLoop } from './core/gameLoop.js';
 import { createGhostReplayController } from './core/ghostReplayController.js';
 import { createLapController, formatLapTime } from './core/lapController.js';
+import { createMarathonRanking, formatMarathonTime, formatStars } from './core/marathonRanking.js';
 import { createMinimapController } from './core/minimapController.js';
 import { attachResizeHandler, createRenderer, setPixelRatioCap, getPixelRatioCap, LOW_END_DPR_CAP, loopGuard } from './core/renderer.js';
 import { createScoreboard, createCoinField as createCoinCore, createPickupField, COIN_POINTS, LAP_POINTS, WIN_POINTS, CHECKPOINT_POINTS, NEAR_MISS_POINTS, EVADE_POINTS, MAX_COIN_COMBO } from './core/coins.js';
@@ -103,6 +104,9 @@ async function main() {
     ? createLapController(car, world.finishLine, world.centerPath, { trackWidth: world.roadWidth })
     : null;
   const ghost = lap ? createGhostReplayController(scene, car, camera) : null;
+  const marathon = lap
+    ? createMarathonRanking({ path: world.centerPath, aiRivals, car })
+    : null;
   const minimap = createMinimapController(dom.minimap, world.racingWaypoints, car, rivals, {
     cityCells: freeRoam ? world.cityCells : null,
     tile: TILE,
@@ -429,6 +433,7 @@ async function main() {
       minimap.setActiveStop(route.activeStopIndex());
     }
     lap?.restartLap();
+    marathon?.reset();
     touch.show();
     toast.show(isRoute ? t('toast.routeStart') : t('toast.goodLuck'), '', 3200);
   }
@@ -470,6 +475,7 @@ async function main() {
       aiRivals.update(dt);
       collisions.update(dt);
       if (lap) lap.update(dt);
+      if (marathon) marathon.update(dt);
       if (route) route.update(dt);
 
       if (boostTime > 0) {
@@ -591,6 +597,19 @@ async function main() {
         for (const event of lap.consumeEvents()) {
           ghost?.registerLapEvent(event);
           announceLap(event);
+          if (event.type === 'lap-finished' && marathon) {
+            marathon.onLapFinish(event.valid, event.time);
+            const stats = marathon.getStats();
+            touch.hide();
+            summary.show({
+              isMarathon: true,
+              isRoute: false,
+              time: event.time,
+              rank: stats.playerPosition || 1,
+              stars: stats.lastLapStars || 0,
+              trophies: stats.trophies || [],
+            }, { onClose: () => touch.show() });
+          }
         }
       }
 

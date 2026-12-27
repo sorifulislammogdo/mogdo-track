@@ -32,6 +32,7 @@ export function createSceneMaterials() {
     marker: new THREE.MeshStandardMaterial({
       color: 0x6dd4ff, emissive: 0x2a7ab0, emissiveIntensity: 2, roughness: 0.3,
     }),
+    rock: new THREE.MeshStandardMaterial({ color: 0x6b6b6b, roughness: 0.92, metalness: 0.05 }),
   };
 
   /**

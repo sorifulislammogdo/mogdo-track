@@ -85,7 +85,7 @@ export function createStartOverlay(root, { settings, records } = {}) {
     card.title = `${entry.name} — ${t(`klass.${entry.klass}`)}`;
 
     const img = document.createElement('img');
-    img.src = previewPath(entry.id);
+    img.src = previewPath(entry.modelId ?? entry.id);
     img.alt = '';
     img.loading = 'lazy';
     img.decoding = 'async';
@@ -107,7 +107,7 @@ export function createStartOverlay(root, { settings, records } = {}) {
     for (const [carId, card] of cards) card.setAttribute('aria-checked', String(carId === id));
 
     const entry = PLAYABLE_CARS.find((c) => c.id === id);
-    showcase.image.src = previewPath(id);
+    showcase.image.src = previewPath((PLAYABLE_CARS.find((c) => c.id === id)?.modelId) ?? id);
     showcase.image.alt = entry.name;
     showcase.name.textContent = entry.name;
     showcase.klass.textContent = entry.seats

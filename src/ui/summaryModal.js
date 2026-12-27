@@ -24,6 +24,9 @@ export function createSummaryModal({ onReplay, onMenu } = {}) {
         <div id="summary-row-stops"><dt data-i18n="summary.stops"></dt><dd id="summary-stops"></dd></div>
         <div id="summary-row-damage"><dt data-i18n="summary.damage"></dt><dd id="summary-damage"></dd></div>
         <div id="summary-row-best"><dt data-i18n="summary.bestFare"></dt><dd id="summary-best"></dd></div>
+        <div id="summary-row-rank" hidden><dt>Rank</dt><dd id="summary-rank"></dd></div>
+        <div id="summary-row-stars" hidden><dt>Stars</dt><dd id="summary-stars"></dd></div>
+        <div id="summary-row-trophies" hidden><dt>Trophies</dt><dd id="summary-trophies"></dd></div>
       </dl>
       <div class="summary-card__actions">
         <button type="button" class="btn btn--primary" id="summary-replay" data-i18n="summary.replay"></button>
@@ -42,12 +45,18 @@ export function createSummaryModal({ onReplay, onMenu } = {}) {
     stops: root.querySelector('#summary-stops'),
     damage: root.querySelector('#summary-damage'),
     best: root.querySelector('#summary-best'),
+    rank: root.querySelector('#summary-rank'),
+    stars: root.querySelector('#summary-stars'),
+    trophies: root.querySelector('#summary-trophies'),
     rows: {
       fare: root.querySelector('#summary-row-fare'),
       passengers: root.querySelector('#summary-row-passengers'),
       stops: root.querySelector('#summary-row-stops'),
       damage: root.querySelector('#summary-row-damage'),
       best: root.querySelector('#summary-row-best'),
+      rank: root.querySelector('#summary-row-rank'),
+      stars: root.querySelector('#summary-row-stars'),
+      trophies: root.querySelector('#summary-row-trophies'),
     },
     replay: root.querySelector('#summary-replay'),
     menu: root.querySelector('#summary-menu'),
@@ -64,7 +73,8 @@ export function createSummaryModal({ onReplay, onMenu } = {}) {
   }
 
   function show(summary = {}, options = {}) {
-    const isRoute = summary.isRoute !== false;
+    const isMarathon = summary.isMarathon === true;
+    const isRoute = summary.isRoute !== false && !isMarathon;
     const record = summary.record === true;
 
     el.fare.textContent = `৳${Math.round(summary.fare || 0)}`;
@@ -80,9 +90,24 @@ export function createSummaryModal({ onReplay, onMenu } = {}) {
     el.rows.stops.hidden = !isRoute;
     el.rows.damage.hidden = !isRoute;
     el.rows.best.hidden = !(isRoute && (summary.bestFare || 0) > 0);
+    el.rows.rank.hidden = !isMarathon;
+    el.rows.stars.hidden = !isMarathon;
+    el.rows.trophies.hidden = !isMarathon;
+    if (isMarathon) {
+      el.time.textContent = formatClock(summary.time);
+      el.rank.textContent = `#${summary.rank ?? 1}`;
+      el.stars.textContent = '⭐'.repeat(Math.max(0, summary.stars ?? 0)) || '—';
+      el.trophies.textContent = Array.isArray(summary.trophies) && summary.trophies.length
+        ? summary.trophies.map((t) => t.icon || t.name).join(' ')
+        : '—';
+    }
     el.record.hidden = !record;
 
     applyI18n(root);
+    if (isMarathon) {
+      el.replay.textContent = 'Restart';
+      el.menu.textContent = 'Next Challenge';
+    }
     onClose = options.onClose ?? null;
     root.hidden = false;
     isOpen = true;

@@ -27,8 +27,9 @@ const check = (relative, label) => {
 };
 
 for (const car of PLAYABLE_CARS) {
-  check(modelPath(car.id), `playable model "${car.name}"`);
-  check(previewPath(car.id), `playable preview "${car.name}"`);
+  const modelId = car.modelId ?? car.id;
+  check(modelPath(modelId), `playable model "${car.name}"`);
+  check(previewPath(modelId), `playable preview "${car.name}"`);
 }
 for (const rival of RIVAL_CARS) check(modelPath(rival.id), `rival model "${rival.name}"`);
 for (const prop of Object.values(PROP_KINDS)) check(modelPath(prop.id), `prop model "${prop.id}"`);

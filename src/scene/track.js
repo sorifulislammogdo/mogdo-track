@@ -336,10 +336,8 @@ function buildRailGeometry(curve, total, offset, side, height, thickness, openin
 export function addGuardrails(scene, curve, roadWidth, materials) {
   const total = curve.getLength();
   const offset = roadWidth * 0.5 + TRACK.railGap;
-  const rightOpenings = STOP_FRACTIONS.map((u) => {
-    const centre = u * total;
-    return { start: centre - TRACK.stopOpeningHalf, end: centre + TRACK.stopOpeningHalf };
-  });
+  // Continuous barriers on both sides: no stop openings/gaps, no cross gaps.
+  const rightOpenings = [];
   const leftOpenings = [];
   const group = new THREE.Group();
   group.name = 'guardrails';
