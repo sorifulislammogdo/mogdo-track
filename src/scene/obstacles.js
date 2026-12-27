@@ -54,80 +54,85 @@ export async function addTrackObstacles(scene, curve, roadWidth) {
   // width so cones stay on the tarmac and debris stays outside the guardrail.
   const offsetScale = roadWidth / 7;
 
-  for (const kind of usedKinds) {
-    const asset = geometryByKind.get(kind);
-    if (!asset) continue;
-    const def = PROP_KINDS[kind];
-    const entries = layout.filter((entry) => entry.kind === kind);
-
-    const placements = [];
-    const items = [];
-    for (const entry of entries) {
-      const p = curve.getPointAt(entry.u);
-      curve.getTangentAt(entry.u, tangent);
-      const nx = -tangent.z;
-      const nz = tangent.x;
-      const x = p.x + nx * entry.offset * offsetScale;
-      const z = p.z + nz * entry.offset * offsetScale;
-      const rotationY = Math.atan2(tangent.x, tangent.z) + (Math.random() - 0.5) * 0.6;
-
-      placements.push({ x, y: 0, z, rotationY, scale: def.scale });
-      items.push({
-        x, y: 0, z,
-        baseY: 0,
-        rotX: 0, rotY: rotationY, rotZ: 0,
-        vx: 0, vy: 0, vz: 0,
-        spinX: 0, spinZ: 0,
-        radius: def.radius,
-        mass: def.mass,
-        active: false,
-        resting: false,
-      });
-    }
-
-    const mesh = buildInstances(asset.geometry, asset.material, placements, {
-      name: `prop-${def.id}`,
-      castShadow: true,
-      dynamic: true,
-    });
-    group.add(mesh);
-
-    propGroups.push({
-      kind,
-      mesh,
-      items,
-      dirty: false,
-      write(index, item) {
-        setInstance(mesh, index, {
-          x: item.x,
-          y: item.y,
-          z: item.z,
-          rotationX: item.rotX,
-          rotationY: item.rotY,
-          rotationZ: item.rotZ,
-          scale: def.scale,
-        });
-      },
-      flush() {
-        mesh.instanceMatrix.needsUpdate = true;
-      },
-      reset() {
-        for (let i = 0; i < items.length; i++) {
-          const item = items[i];
-          const original = placements[i];
-          Object.assign(item, {
-            x: original.x, y: 0, z: original.z,
-            rotX: 0, rotZ: 0, rotY: original.rotationY,
-            vx: 0, vy: 0, vz: 0, spinX: 0, spinZ: 0,
-            active: false, resting: false,
-          });
-          this.write(i, item);
-        }
-        this.flush();
-      },
-    });
+  const propTrackData = [];
+  for (const entry of entries) {
+    const p = curve.getPointAt(entry.u);
+    curve.getTangentAt(entry.u, tangent);
+    const nx = -tangent.z;
+    const nz = tangent.x;
+    const x = p.x + nx * entry.offset * offsetScale;
+    const z = p.z + nz * entry.offset * offsetScale;
+    const rotationY = Math.atan2(tangent.x, tangent.z) + (Math.random() - 0.5) * 0.6;
+    propTrackData.push({ x, y: p.y, z, rotationY, scale: def.scale });
   }
 
-  scene.add(group);
-  return { group, propGroups, roadWidth };
-}
+  const mesh = buildInstances(asset.geometry, asset.material, propTrackData, {
+    name: `prop-${def.id}`,
+    castShadow: true,
+    dynamic: true,
+  });
+  group.add(mesh);
+
+  const items = propTrackData.map((tp) => ({
+    x: tp.x,
+    y: tp.y,
+    z: tp.z,
+    baseY: tp.y,
+    rotX: 0,
+    rotY: tp.rotationY,
+    rotZ: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    spinX: 0,
+    spinZ: 0,
+    radius: def.radius,
+    mass: def.mass,
+    active: false,
+    resting: false,
+  }));
+
+  propGroups.push({
+    kind,
+    mesh,
+    items,
+    dirty: false,
+    write(index, item) {
+      setInstance(mesh, index, {
+        x: item.x,
+        y: item.y,
+        z: item.z,
+        rotationX: item.rotX,
+        rotationY: item.rotY,
+        rotationZ: item.rotZ,
+        scale: def.scale,
+      });
+    },
+    flush() {
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+    reset() {
+      for (let i = 0; i < items.length; i++) {
+        const tp = propTrackData[i];
+        Object.assign(items[i], {
+          x: tp.x,
+          y: tp.y,
+          z: tp.z,
+          baseY: tp.y,
+          rotX: 0,
+          rotY: tp.rotationY,
+          rotZ: 0,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          spinX: 0,
+          spinZ: 0,
+          active: false,
+          resting: false,
+        });
+        this.write(i, items[i]);
+      }
+      this.flush();
+    },
+  });
+  }

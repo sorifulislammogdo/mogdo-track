@@ -87,10 +87,11 @@ export function addStreetLights(scene, curve, roadWidth, materials, count = 16) 
     const side = i % 2 === 0 ? 1 : -1;
     const x = p.x + nx * side * (roadWidth * 0.9);
     const z = p.z + nz * side * (roadWidth * 0.9);
+    const y = (p.y || 0) + 1.7;
 
-    polePlacements.push({ x, y: 1.7, z });
-    bulbPlacements.push({ x, y: 3.45, z });
-    bulbPositions.push(new THREE.Vector3(x, 3.45, z));
+    polePlacements.push({ x, y, z });
+    bulbPlacements.push({ x, y: y + 1.75, z });
+    bulbPositions.push(new THREE.Vector3(x, y + 1.75, z));
   }
 
   group.add(buildInstances(

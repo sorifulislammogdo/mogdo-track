@@ -1,6 +1,6 @@
 import { createPathDriver } from './pathDriver.js';
 import { createResult } from './trackPath.js';
-import { createPathContainment, bodyHalfWidth } from './collisionSystem.js';
+import { createPathContainment, bodyHalfWidth } from './collisionSystem.v2.js';
 import { TRACK } from '../scene/track.js';
 
 /** Racing lanes: two rows of four, 2.7 m apart and clear of lane 0. */
