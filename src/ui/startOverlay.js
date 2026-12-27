@@ -199,9 +199,12 @@ export function createStartOverlay(root, { settings, records } = {}) {
 
   /** Resolves with { carId, scenario, playMode } once the player presses start. */
   function waitForStart(extraModelIds = []) {
+    window.__diag = window.__diag || {};
+    window.__diag.waitForStartCalled = true;
     return new Promise((resolve) => {
       let busy = false;
       const begin = async () => {
+        window.__diag.beginCalled = true;
         if (busy) return;
         busy = true;
         button.disabled = true;
