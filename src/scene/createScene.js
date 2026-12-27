@@ -8,7 +8,7 @@ import { addCity } from './city.js';
 import { FREEROAM_LAYOUT, TILE } from '../config/cityCatalog.js';
 import { addStreetLights, createPointLightPool } from './lights.js';
 import { createSceneMaterials } from './materials.js';
-import { addGuardrails, addMounds, addTrackMesh, createTrackCurve, sampleCenterline, createRacingLine } from './track.js';
+import { TRACK, addCheckpointGates, addGuardrails, addMounds, addTrackMesh, createTrackCurve, sampleCenterline, createRacingLine } from './track.js';
 import { STOP_FRACTIONS } from '../core/routeController.js';
 import { addWeatherEffects } from './weather.js';
 import { disposeObject3D } from '../core/disposal.js';
