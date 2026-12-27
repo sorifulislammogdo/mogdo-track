@@ -4,6 +4,46 @@ Mogdo Track is released under the **MIT License only**. The original upstream MI
 license text in [`LICENSE`](LICENSE) is kept intact. No Apache-2.0 or other license is
 added, and no dual licensing is applied.
 
+## Copyright & ownership
+
+**Mogdo Track (মুগ্ধ ট্র্যাক)** — browser driving and bus-route sandbox.
+
+Copyright (c) 2026 **Soriful Islam Mogdo / Mogdo Studio (মুগ্ধ স্টুডিও)** — MIT License.
+
+Mogdo Track is the work of **Soriful Islam Mogdo / Mogdo Studio (মুগ্ধ স্টুডিও)**.
+All custom code, world design, gameplay, UI, ranking/trophy system, optimization, and
+hosting baseline are the original work of Soriful Islam Mogdo / Mogdo Studio.
+
+## What I built, modified, expanded, and added
+
+- **Marathon circuit redesign** — one continuous closed Catmull-Rom splice through four
+  connected zones (City, Mountain/Hill, River/Coastal, Desert), with heights in the
+  control points, barriers/guardrails/terrain walls along both sides, zero internal
+  cross-roads, zero off-track shortcuts, and checkpoints/lap timer locked to the single
+  spline.
+- **4-zone world** — City (urban avenues, start/finish, lane markings, streetlights,
+  buildings, traffic weaving), Mountain/Hill (switchbacks, ridges, instanced trees, pines,
+  rocks, cliffs, guardrails outside the lanes), River/Coastal (highway alongside water with
+  shoreline barriers, embankments, bridge/dock detailing), Desert (open highway, dunes,
+  canyon/rock formations, arid roadside markers, heat/dust atmosphere).
+- **Vehicles & motorcycles** — car and motorcycle selection with handling, lean, camera
+  framing, and track-width bounds.
+- **Marathon ranking, time challenge, stars & trophies** — exact lap completion time,
+  target/par time challenges, live position/ranking against rival/AI racers, star ratings
+  (based on finish time and/or final ranking position), earned badges, and a Trophy
+  showcase/HUD. Best lap time, rank history, stars, and trophies persisted safely.
+- **Ranking/trophy HUD** — live position, ranking, best lap, par/target time challenge,
+  star ratings, and Trophy showcase.
+- **Optimization** — low-end mobile browser and screen-recording performance scaling
+  (capped DPR, disabled heavy shadows/post-processing on lower tiers, tightened fog and
+  draw distance, capped active traffic/rival count, InstancedMesh for repeated props and
+  foliage, elimination of per-frame object allocations in render/physics loops).
+- **Safe memory/context-loss handling** — instanced environment rendering, adaptive DPR,
+  WebGL fallback, adaptive resolution, context-loss recovery.
+- **Day/night cycle, rain, low-end mode, adaptive DPR, WebGL fallback.**
+- **Cloudflare Pages hosting baseline, README, NOTICE, CREDITS, build checks.**
+- **Rebranding** (Mogdo Track / মুগ্ধ ট্র্যাক), Bangla-first UI, start screen, HUD, toasts.
+
 ## Upstream base
 
 | Layer | Owner | License |
@@ -15,25 +55,5 @@ added, and no dual licensing is applied.
 
 Asset license files: [`assets/kenney_car-kit/License.txt`](assets/kenney_car-kit/License.txt)
 and [`assets/kenney_city-kit/CREDITS.txt`](assets/kenney_city-kit/CREDITS.txt).
-
-## Customization layer — Mogdo Studio (মুগ্ধ স্টুডিও)
-
-**Mogdo Track (মুগ্ধ ট্র্যাক)** — customization, gameplay, world, UI and hosting baseline.
-
-Copyright (c) 2026 **Soriful Islam Mogdo / Mogdo Studio (মুগ্ধ স্টুডিও)** — MIT License.
-
-Work added on top of the upstream base:
-
-- Rebranding (Mogdo Track / মুগ্ধ ট্র্যাক), Bangla-first UI, start screen, HUD, toasts.
-- Vehicle physics tuning, speed-sensitive handling and guardrail sliding.
-- City circuit, country track, Free Roam, Stop-to-Stop Bus route.
-- Large multi-sector city with four-lane avenues, districts, plazas, bus lay-bys and props.
-- Open avenue gates, elevated hill branch and outward mountain loop with checkpoints.
-- AI traffic with lane changes, rail containment, laps and speed tiers.
-- Coins, combos, pickups, checkpoints and persistent score (`mogdotrack.score.v1`).
-- Wanted / star alert system with police cruisers, sirens, escape timer and bust reset.
-- Chase / Weaving Rush arcade mode with near-miss bonuses, boost and shield.
-- Day / night cycle, rain, low-end mode, WebGL fallback and adaptive resolution.
-- Cloudflare Pages hosting baseline, README, NOTICE, CREDITS and build checks.
 
 The full upstream and downstream notice is in [`NOTICE`](NOTICE).

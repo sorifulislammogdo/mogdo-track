@@ -16,7 +16,7 @@ export function createSoundController(car, options = {}) {
   if (!AudioCtx) {
     return {
       update() {}, unlock: () => Promise.resolve(), impact() {}, brakeCue() {}, horn() {}, doubleHorn() {}, coin() {},
-      pickup() {}, nearMiss() {}, setSiren() {},
+      pickup() {}, nearMiss() {},
       isReady: () => false, setMuted(next) { muted = !!next; }, isMuted: () => muted,
       setVolume(v) { volume = v; }, volume: () => volume, dispose() {},
     };
@@ -26,9 +26,6 @@ export function createSoundController(car, options = {}) {
   let nodes = null;
   let collisionCooldown = 0;
   let wasBraking = false;
-  let sirenLevel = 0;
-  let sirenPhase = 0;
-  let sirenHigh = false;
 
   function masterLevel() {
     return muted ? 0 : 0.22 * volume;
@@ -93,21 +90,7 @@ export function createSoundController(car, options = {}) {
     engineA.start();
     engineB.start();
 
-    // Siren voice: one oscillator, silent until a cruiser is chasing the player.
-    const sirenOsc = ctx.createOscillator();
-    sirenOsc.type = 'sawtooth';
-    sirenOsc.frequency.value = 720;
-    const sirenFilter = ctx.createBiquadFilter();
-    sirenFilter.type = 'lowpass';
-    sirenFilter.frequency.value = 1500;
-    const sirenGain = ctx.createGain();
-    sirenGain.gain.value = 0.0001;
-    sirenOsc.connect(sirenFilter);
-    sirenFilter.connect(sirenGain);
-    sirenGain.connect(master);
-    sirenOsc.start();
-
-    nodes = { master, engineA, engineB, engineFilter, engineGain, road, skid, sirenOsc, sirenFilter, sirenGain };
+    nodes = { master, engineA, engineB, engineFilter, engineGain, road, skid };
   }
 
   /** Must be called from a real user gesture. */
@@ -132,16 +115,6 @@ export function createSoundController(car, options = {}) {
       : THREE.MathUtils.clamp((Math.abs(car.lateralG) - 0.18) * 3.2, 0, 1);
 
     const now = ctx.currentTime;
-    // Siren: alternate between two tones while the wanted level is active.
-    if (nodes.sirenOsc) {
-      const target = sirenLevel > 0.01 ? 0.085 * sirenLevel : 0.0001;
-      nodes.sirenGain.gain.setTargetAtTime(target, now, 0.08);
-      if (sirenLevel > 0.01) {
-        sirenPhase += frameDt;
-        if (sirenPhase > 0.36) { sirenPhase = 0; sirenHigh = !sirenHigh; }
-        nodes.sirenOsc.frequency.setTargetAtTime(sirenHigh ? 960 : 690, now, 0.03);
-      }
-    }
     const engineHz = 62 + rpm * 165;
     nodes.engineA.frequency.setTargetAtTime(engineHz, now, 0.05);
     nodes.engineB.frequency.setTargetAtTime(engineHz * 2.02, now, 0.05);
@@ -266,11 +239,6 @@ export function createSoundController(car, options = {}) {
     else blip([659.25, 987.77, 1318.5], 0.13, 0.26);
   }
 
-  /** 0..1 siren loudness (0 = off). Called every rendered frame by main.js. */
-  function setSiren(level) {
-    sirenLevel = THREE.MathUtils.clamp(Number(level) || 0, 0, 1);
-  }
-
   /** Brake hiss/shudder when the brakes go on at speed. */
   function brakeCue() {
     if (!ctx || ctx.state !== 'running' || muted || !nodes) return;
@@ -304,7 +272,6 @@ export function createSoundController(car, options = {}) {
     coin,
     pickup,
     nearMiss,
-    setSiren,
     isReady: () => !!ctx && ctx.state === 'running' && !muted,
     setMuted(next) {
       muted = !!next;

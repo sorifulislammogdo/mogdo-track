@@ -22,5 +22,43 @@ SOFTWARE.
 
 ---
 
+Copyright (c) 2026 Soriful Islam Mogdo / Mogdo Studio (মুগ্ধ স্টুডিও)
+
+Mogdo Track (মুগ্ধ ট্র্যাক) — browser driving and bus-route sandbox.
+Copyright (c) 2026 Soriful Islam Mogdo / Mogdo Studio (মুগ্ধ স্টুডিও).
+Released under the MIT License.
+
+What I built, modified, expanded, and added on top of the upstream RaceTrack base:
+
+- The unified marathon circuit: one continuous closed Catmull-Rom spline through four
+  connected zones (City, Mountain/Hill, River/Coastal, Desert), with heights in the
+  control points, continuous barriers/guardrails/terrain walls along both sides,
+  zero internal cross-roads, zero off-track shortcuts, and checkpoints/lap timer locked
+  to the single spline.
+- The 4-zone world: City (urban avenues, start/finish, lane markings, streetlights,
+  buildings, traffic weaving), Mountain/Hill (switchbacks, ridges, instanced trees,
+  pines, rocks, cliffs, guardrails outside the lanes), River/Coastal (highway alongside
+  water with shoreline barriers, embankments, bridge/dock detailing), Desert (open
+  highway, dunes, canyon/rock formations, arid roadside markers, heat/dust atmosphere).
+- Vehicles & motorcycles: car and motorcycle selection with handling, lean, camera
+  framing, and track-width bounds.
+- Marathon ranking, time challenge, stars & trophies: exact lap completion time, target/par
+  time challenges, live position/ranking against rival/AI racers, star ratings (based on
+  finish time and/or final ranking position), earned badges, and a Trophy showcase/HUD.
+  Best lap time, rank history, stars, and trophies persisted safely.
+- Ranking/trophy HUD: live position, ranking, best lap, par/target time challenge, star
+  ratings, and Trophy showcase.
+- Optimization: low-end mobile browser and screen-recording performance scaling (capped
+  DPR, disabled heavy shadows/post-processing on lower tiers, tightened fog and draw
+  distance, capped active traffic/rival count, InstancedMesh for repeated props and
+  foliage, elimination of per-frame object allocations in render and physics loops).
+- Safe memory/context-loss handling: instanced environment rendering, adaptive DPR,
+  WebGL fallback, adaptive resolution, context-loss recovery.
+- Day/night cycle, rain, low-end mode, adaptive DPR, WebGL fallback.
+- Cloudflare Pages hosting baseline, README, NOTICE, CREDITS, and build checks.
+- Rebranding (Mogdo Track / মুগ্ধ ট্র্যাক), Bangla-first UI, start screen, HUD, toasts.
+
+Upstream attribution: see CREDITS.md and NOTICE for the full record.
+
 3D models: Kenney Car Kit (CC0 1.0 Universal) — https://kenney.nl
 See assets/kenney_car-kit/License.txt for the original licence text.

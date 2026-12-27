@@ -41,23 +41,46 @@ License: MIT License
 
 Changes and additions made for Mogdo Track (মুগ্ধ ট্র্যাক) by
 Soriful Islam Mogdo / Mogdo Studio (মুগ্ধ স্টুডিও):
-  - Project rebranding (Mogdo Track / মুগ্ধ ট্র্যাক), page metadata, start
-    screen branding, start-screen credit footer, HUD brand label and
-    README / NOTICE / CREDITS documentation.
-  - Cloudflare Pages (primary) and Netlify static-hosting baselines.
-  - Bangla-first UI, vehicle picker, touch controls, settings, HUD, toasts,
-    trip summary, records and score persistence (mogdotrack.* keys).
-  - Vehicle physics tuning, speed-sensitive handling and guardrail sliding.
-  - City circuit, country track, Free Roam and Stop-to-Stop Bus route.
-  - Multi-sector city with four-lane avenues, districts (commercial,
-    residential, plaza, park), bus lay-bys, streetlights and props.
-  - Open avenue gates in the main loop guardrail and city exploration.
-  - Elevated hill branch and outer mountain loop with checkpoints.
-  - AI traffic with lanes, rail containment, lap counting and speed tiers.
-  - Coin arcs, combos, pickups, checkpoint, near-miss, evade and race points.
-  - Wanted / star system, police cruisers, sirens, escape timer and bust reset.
-  - Chase / Weaving Rush arcade mode with boost and shield pickups.
-  - Day / night cycle, rain, low-end mode, WebGL fallback and adaptive DPR.
+
+  Copyright (c) 2026 Soriful Islam Mogdo / Mogdo Studio (মুগ্ধ স্টুডিও).
+  Mogdo Track (মুগ্ধ ট্র্যাক) is the original work of Soriful Islam Mogdo /
+  Mogdo Studio. All custom code, world design, gameplay, UI, ranking/trophy
+  system, optimization, and hosting baseline are the original work of
+  Soriful Islam Mogdo / Mogdo Studio.
+
+  What I built, modified, expanded, and added:
+  - Marathon circuit redesign: one continuous closed Catmull-Rom splice through
+    four connected zones (City, Mountain/Hill, River/Coastal, Desert), with heights
+    in the control points, barriers/guardrails/terrain walls along both sides, zero
+    internal cross-roads, zero off-track shortcuts, and checkpoints/lap timer locked
+    to the single spline.
+  - 4-zone world: City (urban avenues, start/finish, lane markings, streetlights,
+    buildings, traffic weaving), Mountain/Hill (switchbacks, ridges, instanced trees,
+    pines, rocks, cliffs, guardrails outside the lanes), River/Coastal (highway along
+    water with shoreline barriers, embankments, bridge/dock detailing), Desert (open
+    highway, dunes, canyon/rock formations, arid roadside markers, heat/dust
+    atmosphere).
+  - Vehicles & motorcycles: car and motorcycle selection with handling, lean, camera
+    framing, and track-width bounds.
+  - Marathon ranking, time challenge, stars & trophies: exact lap completion time,
+    target/par time challenges, live position/ranking against rival/AI racers, star
+    ratings (based on finish time and/or final ranking position), earned badges, and
+    Trophy showcase/HUD. Best lap time, rank history, stars, and trophies persisted
+    safely.
+  - Ranking/trophy HUD: live position, ranking, best lap, par/target time challenge,
+    star ratings, and Trophy showcase.
+  - Optimization: low-end mobile browser and screen-recording performance scaling
+    (capped DPR, disabled heavy shadows/post-processing on lower tiers, tightened fog
+    and draw distance, capped active traffic/rival count, InstancedMesh for repeated
+    props and foliage, elimination of per-frame object allocations in render/physics
+    loops).
+  - Safe memory/context-loss handling: instanced environment rendering, adaptive DPR,
+    WebGL fallback, adaptive resolution, context-loss recovery.
+  - Day/night cycle, rain, low-end mode, adaptive DPR, WebGL fallback.
+  - Rebranding (Mogdo Track / মুগ্ধ ট্র্যাক), Bangla-first UI, start screen, HUD,
+    toasts, records and score persistence.
+  - Cloudflare Pages (primary) hosting baseline, README, NOTICE, CREDITS, build
+    checks.
 
 Credits summary is in CREDITS.md.
 

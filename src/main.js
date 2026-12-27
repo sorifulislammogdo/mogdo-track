@@ -14,8 +14,6 @@ import { createScoreboard, createCoinField as createCoinCore, createPickupField,
 import { createCoinFieldVisual } from './scene/coinField.js';
 import { createPickupFieldVisual } from './scene/pickupField.js';
 import { createCheckpointTracker } from './core/checkpoints.js';
-import { createWantedSystem } from './core/wantedSystem.js';
-import { createPoliceController } from './core/policeController.v2.js';
 import { createWeaveSystem } from './core/weaveSystem.js';
 import { createSoundController } from './core/soundController.js';
 import { createTuningPanel } from './core/tuningPanel.js';
@@ -80,7 +78,8 @@ async function main() {
 
   window.MogdoBoot?.status('দুনিয়া তৈরি হচ্ছে… / Building the world…');
   await new Promise((resolve) => requestAnimationFrame(() => resolve()));
-  const world = await createScene({ carId, rivalCount: RIVAL_CARS.length, scenario, lowEnd: startLowEnd });
+  const rivalCount = startLowEnd ? Math.min(RIVAL_CARS.length, 4) : RIVAL_CARS.length;
+  const world = await createScene({ carId, rivalCount, scenario, lowEnd: startLowEnd });
   const { scene, camera, car, rivals } = world;
   renderer.toneMappingExposure = world.exposure();
 
@@ -108,7 +107,6 @@ async function main() {
     cityCells: freeRoam ? world.cityCells : null,
     tile: TILE,
     extraWaypoints: [],
-    police: world.policeCars ?? [],
   });
 
   const score = createScoreboard();
@@ -147,16 +145,7 @@ async function main() {
     ? createCheckpointTracker(world.checkpointPoints)
     : null;
 
-  const police = createPoliceController({
-    scene,
-    cars: world.policeCars ?? [],
-    playerCar: car,
-    path: world.centerPath,
-    usesRails: world.roadWidth >= 10,
-    cityCollider: world.cityCollider,
-  });
   const weave = createWeaveSystem({ car, rivals: aiRivals.rivals });
-  const wanted = createWantedSystem({ enabled: !isRoute });
 
   const hud = createHud(dom.hud);
   hud.setMode(isRoute ? 'route' : (freeRoam ? 'free' : 'lap'));
@@ -335,7 +324,7 @@ async function main() {
     return true;
   }
 
-  // Route collision damages the trip; wall/scrapes never raise wanted heat.
+  // Route collision damages the trip; wall/scrapes never raise heat.
   function onRouteCollision(strength) {
     if (route) route.applyCollision(strength);
     vibrate(30);
@@ -428,8 +417,7 @@ async function main() {
     boostTime = 0;
     shieldActive = false;
     combo = 0;
-    wanted.clear();
-    police.reset();
+    weave.reset();
     weave.reset();
     checkpointTracker?.reset();
     odometer = 0;
@@ -545,7 +533,7 @@ async function main() {
       }
 
       if (!isRoute) {
-        // Near misses (weave mode) — sound/points only, no wanted heat.
+        // Near misses (weave mode) — sound/points only.
         const hits = weave.update(dt);
         if (hits.length) {
           const points = hits.length * NEAR_MISS_POINTS;
@@ -557,40 +545,6 @@ async function main() {
             toast.show(t('toast.nearMiss', { points }), 'best', 900);
           }
         }
-
-        // Real vehicle contacts feed wanted heat (closing speed above the tap threshold).
-        const pos = car.group.position;
-        for (const rival of aiRivals.rivals) {
-          if (!rival.group.visible) continue;
-          const rp = rival.group.position;
-          if (Math.abs((rp.y || 0) - (pos.y || 0)) > 2.4) continue;
-          const dx = rp.x - pos.x;
-          const dz = rp.z - pos.z;
-          const d = Math.hypot(dx, dz);
-          const hitRadius = (car.collisionRadius + rival.collisionRadius) * 0.6;
-          if (d >= hitRadius) continue;
-          const nx = (pos.x - rp.x) / d;
-          const nz = (pos.z - rp.z) / d;
-          const vpx = Math.sin(car.heading) * car.speed;
-          const vpz = Math.cos(car.heading) * car.speed;
-          const vrx = Math.sin(rival.heading) * rival.speed;
-          const vrz = Math.cos(rival.heading) * rival.speed;
-          const closing = (vpx - vrx) * nx + (vpz - vrz) * nz;
-          wanted.reportVehicleHit({ closingSpeed: closing, playerSpeed: car.speed });
-        }
-      }
-
-      if (wanted.isEnabled()) {
-        const kmhNow = Math.abs(car.speedKmh);
-        wanted.update(dt, {
-          kmh: kmhNow,
-          nearestPolice: police.nearestDistance(),
-          speedZone: boostTime > 0,
-        });
-        police.update(dt, wanted.stars());
-        for (const event of wanted.consumeEvents()) handleWantedEvent(event);
-      } else {
-        police.update(dt, 0);
       }
 
       odometer += Math.abs(car.speed) * dt;
@@ -611,17 +565,9 @@ async function main() {
         standingsHud.setVisible(showStandings);
       }
 
-      if (wanted.stars() > 0) {
-        const near = police.nearestDistance();
-        sound.setSiren(Math.max(0.25, 1 - Math.min(near, 90) / 90));
-      } else {
-        sound.setSiren(0);
-      }
-
       cameraController.update(frameDt);
       car.updateVisuals(frameDt);
       aiRivals.updateVisuals(frameDt);
-      police.updateVisuals(frameDt);
       coinVisuals?.update(frameDt);
       pickupVisuals?.update(frameDt);
       collisions.updateProps(frameDt);
@@ -722,9 +668,6 @@ async function main() {
         route: routeHud,
         score: scoreView,
         combo,
-        wanted: wanted.isEnabled() ? wanted.stars() : 0,
-        wantedCooldown: wanted.cooldown(),
-        wantedEscape: wanted.escapeSeconds,
         boost: boostTime > 0,
         shield: shieldActive,
       });
@@ -786,24 +729,6 @@ async function main() {
       dom.help.hidden = !helpVisible;
     }
     if (wasPressed('Backspace') || wasPressed('KeyU')) resetToTrack();
-  }
-
-  function handleWantedEvent(event) {
-    if (event.type === 'star') {
-      toast.show(t('toast.wanted', { stars: event.stars }), 'invalid', 2600);
-      vibrate([35, 50, 35]);
-    } else if (event.type === 'evaded') {
-      const points = event.points ?? EVADE_POINTS;
-      score.add({ points });
-      hud.popScore();
-      toast.show(t('toast.evade', { points }), 'best', 2800);
-    } else if (event.type === 'busted') {
-      resetToTrack(true);
-      shieldActive = false;
-      if (boostBaseMax) { car.maxSpeed = boostBaseMax; boostBaseMax = 0; }
-      boostTime = 0;
-      toast.show(t('toast.busted'), 'invalid', 2600);
-    }
   }
 
   function resetToTrack(silent = false) {
@@ -869,9 +794,9 @@ async function main() {
     4200
   );
   if (route) vibrate(15);
-  if (isWeave && wanted.isEnabled()) {
+  if (isWeave) {
     weaveStartTimer = setTimeout(() => {
-      if (!summary.isOpen()) wanted.trigger(1);
+      if (!summary.isOpen()) weave.trigger(1);
     }, 2600);
   }
 
@@ -895,7 +820,7 @@ async function main() {
       markers?.dispose();
       coinVisuals?.dispose();
       pickupVisuals?.dispose();
-      police.dispose();
+
       sound.dispose?.();
       world.dispose();
       clearModelCache();
@@ -907,10 +832,10 @@ async function main() {
   window.addEventListener('beforeunload', cleanup);
   window.addEventListener('pagehide', cleanup);
 
-  window.__race = { world, loop, renderer, car, lap, perf, collisions, freeRoam, route, standings, aiRivals, coins, score, pickups, wanted, police, weave, checkpoints: checkpointTracker, playMode };
+  window.__race = { world, loop, renderer, car, lap, perf, collisions, freeRoam, route, standings, aiRivals, coins, score, pickups, weave, checkpoints: checkpointTracker, playMode };
   window.__mogdo = {
     settings, records, score, route, summary, settingsPanel, cameraController, applyLighting, applyQuality, touch, resetToTrack,
-    raceExtra: { wanted, police, comboTracker: () => combo, isShield: () => shieldActive, boostTime: () => boostTime },
+    raceExtra: { comboTracker: () => combo, isShield: () => shieldActive, boostTime: () => boostTime },
   };
 }
 

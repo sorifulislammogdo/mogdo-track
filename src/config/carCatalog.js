@@ -59,13 +59,6 @@ export const PLAYABLE_CARS = [
     suspension: { spring: 44, travel: 0.03 },
   },
   {
-    id: 'police',
-    name: 'Police',
-    klass: 'Emergency',
-    bodyLength: 4.2,
-    dynamics: { maxSpeed: 28, accelRate: 15, gripLimit: 18.5, maxSteerDeg: 31 },
-  },
-  {
     id: 'taxi',
     name: 'Taxi',
     klass: 'Street',
@@ -120,6 +113,27 @@ export const PLAYABLE_CARS = [
     dynamics: { maxSpeed: 12.5, accelRate: 7.5, gripLimit: 12, maxSteerDeg: 38 },
     suspension: { spring: 16, travel: 0.16 },
   },
+  {
+    id: 'motorcycle',
+    name: 'Motorcycle',
+    klass: 'Sport',
+    modelId: 'kart-oozi', // Uses kart model as placeholder (no motorcycle model in Kenney kit)
+    bodyLength: 2.0,
+    geometry: { wheelBase: 1.4, trackWidth: 0.8, cgHeight: 0.4 },
+    seats: 1,
+    dynamics: {
+      maxSpeed: 34, reverseSpeed: 4, accelRate: 24, brakeRate: 28, engineBrake: 5.4,
+      handbrakeRate: 35, maxSteerDeg: 48, steerSpeed: 4.2, gripLimit: 22, slipFactor: 0.18,
+    },
+    suspension: { spring: 50, travel: 0.04 },
+    // Motorcycle-specific: lean angle limits, camera framing
+    motorcycle: {
+      maxLeanAngle: 0.45, // radians (~26 degrees)
+      leanSpeedFactor: 0.6,
+      cameraHeight: 0.8,
+      cameraDistance: 2.8,
+    },
+  },
   // Bus / coach presets for the stop-to-stop route: long wheelbase, heavy body,
   // slow steering, soft braking. They reuse existing Kenney kit models.
   {
@@ -157,7 +171,6 @@ export const PLAYABLE_CARS = [
  * lead at part throttle while the faster player cars can pass them at full throttle.
  */
 export const RIVAL_CARS = [
-  { id: 'police', name: 'Police', pace: 0.86, dynamics: { maxSpeed: 19.5, accelRate: 13 } },
   { id: 'race', name: 'GT Racer', pace: 0.88, dynamics: { maxSpeed: 20, accelRate: 15 } },
   { id: 'race-future', name: 'Concept X', pace: 0.9, dynamics: { maxSpeed: 19, accelRate: 15 } },
   { id: 'hatchback-sports', name: 'Hot Hatch', pace: 0.84, dynamics: { maxSpeed: 18.5, accelRate: 13.5 } },

@@ -12,6 +12,7 @@ import { TRACK, addCheckpointGates, addGuardrails, addMounds, addTrackMesh, crea
 import { STOP_FRACTIONS } from '../core/routeController.js';
 import { addWeatherEffects } from './weather.js';
 import { disposeObject3D } from '../core/disposal.js';
+import { addMountainProps, addRiverProps, addDesertProps } from './zoneProps.js';
 
 export const LIGHTING_PRESETS = ['day', 'evening', 'night', 'loadshedding'];
 
@@ -223,27 +224,7 @@ function buildTrafficLoop(streetEvery, ringCells) {
   return waypoints;
 }
 
-  async function createPoliceCars(scene, lowEnd) {
-  const count = lowEnd ? 1 : 2;
-  const cars = await Promise.all(Array.from({ length: count }, async () => {
-    const car = await Vehicle.create(
-      new THREE.Vector3(0, -40, 0),
-      carConfigOverride(findPlayableCar('police') ?? findPlayableCar('sedan'), {
-        lights: { realtime: false },
-        effects: { exhaustParticles: 0 },
-        dynamics: { maxSpeed: 27, accelRate: 16.5, gripLimit: 19, brakeRate: 21 },
-      })
-    );
-    car.group.visible = false;
-    car.group.name = 'police-cruiser';
-    car.displayName = 'Police';
-    scene.add(car.group);
-    return car;
-  }));
-  return cars;
-}
-
-async function createFreeRoamWorld(base, materials, { carId, rivalCount, lowEnd = false }) {
+    async function createFreeRoamWorld(base, materials, { carId, rivalCount, lowEnd = false }) {
   const { scene, camera } = base;
   addGroundAndTerrain(scene, materials, { city: true });
   const freeroamLayout = lowEnd
@@ -286,7 +267,6 @@ async function createFreeRoamWorld(base, materials, { carId, rivalCount, lowEnd 
     rainArea: lowEnd ? 46 : 64,
     maxHeight: 9,
   });
-  const policeCars = await createPoliceCars(scene, lowEnd);
   const streetLights = createPointLightPool(scene, city.lampPosts, {
     size: 6, intensity: 2.4, distance: 28, range: 60,
   });
@@ -296,7 +276,7 @@ async function createFreeRoamWorld(base, materials, { carId, rivalCount, lowEnd 
     base.sun.target.updateMatrixWorld();
   }
   updateShadowFocus(car.group.position);
-  return { city, car, rivals, policeCars, racingPath, loopWaypoints, weather, streetLights, updateShadowFocus };
+  return { city, car, rivals, racingPath, loopWaypoints, weather, streetLights, updateShadowFocus };
 }
 
 export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 'city', lowEnd = false } = {}) {
@@ -325,7 +305,7 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
     };
     return {
       scene, camera, scenario, freeRoam: true,
-      car: world.car, rivals: world.rivals, policeCars: world.policeCars,
+      car: world.car, rivals: world.rivals,
       cityStats: world.city.stats, cityCollider: world.city.collider,
       cityCells: world.city.cells,
       racingPath: world.racingPath, racingWaypoints: world.loopWaypoints,
@@ -346,7 +326,6 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
       dispose() {
         world.weather.dispose();
         for (const rival of world.rivals) rival.dispose();
-        for (const cruiser of world.policeCars) cruiser.dispose();
         disposeObject3D(scene);
         disposeMaterials();
         scene.clear();
@@ -359,6 +338,10 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
   const mainRoad = addTrackMesh(scene, curve, materials);
   addGuardrails(scene, curve, mainRoad.roadWidth, materials);
   addMounds(scene, materials, lowEnd);
+  const totalLength = curve.getLength();
+  addMountainProps(scene, curve, materials, totalLength, lowEnd);
+  addRiverProps(scene, curve, materials, totalLength, lowEnd);
+  addDesertProps(scene, curve, materials, totalLength, lowEnd);
 
   // Checkpoint gates evenly along the unified circuit (10 gates, every ~245 m).
   const CHECKPOINT_FRACTIONS = [
@@ -414,7 +397,6 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
   // Rivals: two rows of four behind the player, 16 m apart, clear of lane 0.
   const laneOffsets = [5.4, 2.7, -2.7, -5.4, 5.4, 2.7, -2.7, -5.4];
   const gridRow = 15; // metres between rows
-  const totalLength = centerPath.totalLength;
   const rivals = await Promise.all(
     RIVAL_CARS.slice(0, rivalCount).map(async (entry, i) => {
       const rowOffset = Math.floor(i / 4) * gridRow;
@@ -432,8 +414,6 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
       return rival;
     })
   );
-
-  const policeCars = await createPoliceCars(scene, lowEnd);
 
   const obstacles = { propGroups: [] };
   const weather = addWeatherEffects(scene, {
@@ -461,7 +441,7 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
   lightingCtl.setPreset('night');
 
   return {
-    scene, camera, car, rivals, policeCars, scenario, freeRoam: false,
+    scene, camera, car, rivals, scenario, freeRoam: false,
     cityStats, cityCollider, cityCells,
     curve, centerPath, racingPath, racingWaypoints,
     hillWaypoints: null, outerWaypoints: null,
@@ -487,7 +467,6 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
     dispose() {
       car.dispose();
       for (const rival of rivals) rival.dispose();
-      for (const cruiser of policeCars) cruiser.dispose();
       disposeObject3D(scene);
       disposeMaterials();
       scene.clear();

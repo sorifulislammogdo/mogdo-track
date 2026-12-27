@@ -50,7 +50,6 @@ export function createHud(root) {
     coins: root.querySelector('#hud-coins'),
     points: root.querySelector('#hud-points'),
     combo: root.querySelector('#hud-combo'),
-    wanted: root.querySelector('#hud-wanted'),
     buff: root.querySelector('#hud-buff'),
   };
 
@@ -161,16 +160,6 @@ export function createHud(root) {
       if (last.comboHidden !== (combo <= 1)) {
         last.comboHidden = combo <= 1;
         el.combo.hidden = combo <= 1;
-      }
-    }
-    const stars = state.wanted ?? 0;
-    if (el.wanted) {
-      const escaping = stars > 0 && state.wantedCooldown > 0 && state.wantedCooldown < (state.wantedEscape ?? 14);
-      const label = stars > 0 ? `🚨${'★'.repeat(stars)}${escaping ? ` ${Math.ceil(state.wantedCooldown)}s` : ''}` : '';
-      writeText(el.wanted, 'wanted', label);
-      if (last.wantedHidden !== (stars <= 0)) {
-        last.wantedHidden = stars <= 0;
-        el.wanted.hidden = stars <= 0;
       }
     }
     if (el.buff) {

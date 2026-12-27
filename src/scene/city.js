@@ -169,7 +169,7 @@ export async function addCity(scene, centerPath, options = {}) {
       const x = gx * TILE;
       const z = centerZ + gz * TILE;
 
-      // Keep the outward branch roads (hill + mountain loop) free of city tiles.
+      // Keep the outward branch roads free of city tiles.
       if (clearPaths.length) {
         let blocked = false;
         for (const entry of clearPaths) {

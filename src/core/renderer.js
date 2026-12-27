@@ -80,12 +80,17 @@ export function createRenderer(canvas, options = {}) {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = lowEnd ? 1.0 : 1.12;
   renderer.shadowMap.enabled = !lowEnd;
   renderer.shadowMap.type = lowEnd ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
   renderer.info.autoReset = false;
   // Shader error checking is handy on desktop and noisy/slow on weak GPUs.
   if (renderer.debug) renderer.debug.checkShaderErrors = !lowEnd;
+  // Low-end: disable unnecessary WebGL features
+  if (lowEnd) {
+    renderer.physicallyCorrectLights = false;
+    renderer.useLegacyLights = true;
+  }
   return renderer;
 }
 
