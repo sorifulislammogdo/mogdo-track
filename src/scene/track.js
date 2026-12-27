@@ -63,6 +63,21 @@ export function sampleCenterline(curve, count = 256) {
  * exactly on the main centre line at y = 0, so driving on or off the branch is
  * seamless. The main 639 m loop and its six bus stops stay intact.
  */
+/**
+ * Open avenue gates in the main loop guardrails.
+ *
+ * Each gate is an arc-length window (fraction u, half-width in metres) opened on BOTH
+ * sides of the loop, so the player can leave the circuit and explore the city sectors
+ * through the four-lane avenues. Inside the gate the corridor containment adds
+ * `depth` metres, so the rail never pushes an exiting car back.
+ */
+export const AVENUE_GATES = [
+  { u: 0.16, half: 12, depth: 600 },
+  { u: 0.31, half: 12, depth: 600 },
+  { u: 0.66, half: 12, depth: 600 },
+  { u: 0.82, half: 12, depth: 600 },
+];
+
 export const HILL = {
   width: 9,
   railGap: 0.7,
@@ -74,6 +89,56 @@ export const HILL = {
   centerX: 166,
   centerZ: 42,
 };
+
+/**
+ * Outward mountain loop on the south side of the city.
+ *
+ * It leaves the bottom straight (junction A), swings out past the city edge into the
+ * open hills with a wide U-shaped climb (up to ~16 m) and a mountain pass, then rejoins
+ * the bottom straight further east (junction B). Like the hill branch it is an open
+ * path with its own guardrails, pillars and checkpoints.
+ */
+export const OUTER = {
+  width: 10,
+  railGap: 0.7,
+  railHeight: 0.95,
+  railThickness: 0.16,
+  junctionA: 0.07,
+  junctionB: 0.20,
+  junctionHalf: 9,
+};
+
+export function createOuterRoadSpec(mainCurve) {
+  const a = mainCurve.getPointAt(OUTER.junctionA);
+  const b = mainCurve.getPointAt(OUTER.junctionB);
+  const points = [
+    new THREE.Vector3(a.x, 0, a.z),
+    new THREE.Vector3(a.x - 12, 3, a.z - 34),
+    new THREE.Vector3(-72, 8, -128),
+    new THREE.Vector3(-70, 12, -176),
+    new THREE.Vector3(-48, 15, -214),
+    new THREE.Vector3(-8, 16, -234),
+    new THREE.Vector3(38, 14, -228),
+    new THREE.Vector3(68, 10, -200),
+    new THREE.Vector3(80, 6, -158),
+    new THREE.Vector3(76, 2.5, -112),
+    new THREE.Vector3(b.x + 10, 1, b.z - 20),
+    new THREE.Vector3(b.x, 0, b.z),
+  ];
+  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.5);
+  curve.arcLengthDivisions = 300;
+  curve.updateArcLengths();
+  return { curve, a, b };
+}
+
+export function sampleOpenCenterline(curve, count = 130) {
+  const out = [];
+  for (let i = 0; i <= count; i++) {
+    const p = curve.getPointAt(i / count);
+    out.push(new THREE.Vector3(p.x, p.y || 0, p.z));
+  }
+  return out;
+}
 
 export function createHillRoadSpec(mainCurve) {
   const pointAt = (u) => mainCurve.getPointAt(u);
@@ -97,12 +162,7 @@ export function createHillRoadSpec(mainCurve) {
 }
 
 export function sampleHillCenterline(curve, count = 120) {
-  const out = [];
-  for (let i = 0; i <= count; i++) {
-    const p = curve.getPointAt(i / count);
-    out.push(new THREE.Vector3(p.x, p.y || 0, p.z));
-  }
-  return out;
+  return sampleOpenCenterline(curve, count);
 }
 
 /** Gentle weaving racing line for AI and minimap, separate from the centre line. */
@@ -510,25 +570,27 @@ export function addGuardrails(scene, curve, roadWidth, materials, extraOpenings 
 }
 
 /**
- * Builds the elevated hill branch: climbing road ribbon, edge lines, guardrails on
- * both sides, support pillars and the hill itself. Returns the drivable waypoints
- * (with height) so the collision and lap code can treat it as a real path.
+ * Shared builder for the elevated branch roads (the hill branch and the outer
+ * mountain loop): climbing road ribbon, edge lines, guardrails on both sides,
+ * support pillars and hill mounds. Returns the drivable waypoints (with height) so
+ * the collision, checkpoint, coin and lap code can treat each branch as a real path.
  */
-export function addHillRoad(scene, mainCurve, materials, lowEnd = false) {
-  const { curve, a, b } = createHillRoadSpec(mainCurve);
+function addElevatedRoad(scene, mainCurve, materials, lowEnd, specFn, config, opts) {
+  const { curve, a, b } = specFn(mainCurve);
   const total = curve.getLength();
-  const half = HILL.width * 0.5;
+  const half = config.width * 0.5;
+  const name = opts.name;
   const group = new THREE.Group();
-  group.name = 'hill-road';
+  group.name = name;
 
-  const samples = lowEnd ? 180 : 260;
+  const samples = lowEnd ? 150 : 240;
   const road = new THREE.Mesh(buildRibbonGeometry(curve, -half, half, 0.02, samples), materials.road);
   road.receiveShadow = true;
   group.add(road);
 
   // Edge lines along the mountain road.
   const tangent = new THREE.Vector3();
-  const edgeCount = Math.max(40, Math.round(total / 3.2));
+  const edgeCount = Math.max(36, Math.round(total / 3.4));
   const edgeStep = total / edgeCount;
   const edgeLeft = [];
   const edgeRight = [];
@@ -550,13 +612,13 @@ export function addHillRoad(scene, mainCurve, materials, lowEnd = false) {
     }
   }
   const edgeGeom = new THREE.BoxGeometry(0.13, 0.02, edgeStep);
-  group.add(buildInstances(edgeGeom, materials.dash, edgeLeft, { name: 'hill-edge-left' }));
-  group.add(buildInstances(edgeGeom, materials.dash, edgeRight, { name: 'hill-edge-right' }));
+  group.add(buildInstances(edgeGeom, materials.dash, edgeLeft, { name: `${name}-edge-left` }));
+  group.add(buildInstances(edgeGeom, materials.dash, edgeRight, { name: `${name}-edge-right` }));
 
   // Continuous guardrails on both sides, following the climb.
-  const railOffset = half + HILL.railGap;
+  const railOffset = half + config.railGap;
   for (const side of [-1, 1]) {
-    const geom = buildRailGeometry(curve, total, railOffset, side, HILL.railHeight, HILL.railThickness, [], 1.2);
+    const geom = buildRailGeometry(curve, total, railOffset, side, config.railHeight, config.railThickness, [], 1.2);
     group.add(new THREE.Mesh(geom, materials.rail));
   }
   const postPlacements = [];
@@ -577,7 +639,7 @@ export function addHillRoad(scene, mainCurve, materials, lowEnd = false) {
     new THREE.BoxGeometry(0.14, 1.0, 0.14),
     materials.post,
     postPlacements,
-    { name: 'hill-posts' }
+    { name: `${name}-posts` }
   ));
 
   // Support pillars wherever the road is more than 1 m above the ground.
@@ -601,22 +663,24 @@ export function addHillRoad(scene, mainCurve, materials, lowEnd = false) {
       new THREE.BoxGeometry(1, 1, 1),
       materials.post,
       pillarPlacements,
-      { name: 'hill-pillars', castShadow: false }
+      { name: `${name}-pillars`, castShadow: false }
     ));
   }
 
-  // The hill mound under the climbing road.
-  const hillGeom = new THREE.SphereGeometry(1, 20, 12);
-  const hill = new THREE.Mesh(hillGeom, materials.hill);
-  hill.position.set(HILL.centerX, -1.5, HILL.centerZ);
-  hill.scale.set(52, 15, 50);
-  hill.receiveShadow = true;
-  group.add(hill);
+  // Hill mounds under the climbing road.
+  const moundGeom = new THREE.SphereGeometry(1, 20, 12);
+  for (const mound of opts.mounds ?? []) {
+    const hill = new THREE.Mesh(moundGeom, materials.hill);
+    hill.position.set(mound.x, mound.y, mound.z);
+    hill.scale.set(mound.sx, mound.sy, mound.sz);
+    hill.receiveShadow = true;
+    group.add(hill);
+  }
 
   scene.add(group);
 
-  const waypoints = sampleHillCenterline(curve, 120);
-  const corridor = half + HILL.railGap - HILL.railThickness * 0.5 - 0.04;
+  const waypoints = sampleOpenCenterline(curve, lowEnd ? 90 : 130);
+  const corridor = half + config.railGap - config.railThickness * 0.5 - 0.04;
   return {
     group,
     curve,
@@ -626,4 +690,77 @@ export function addHillRoad(scene, mainCurve, materials, lowEnd = false) {
     totalLength: total,
     railOffset,
   };
+}
+
+export function addHillRoad(scene, mainCurve, materials, lowEnd = false) {
+  return addElevatedRoad(scene, mainCurve, materials, lowEnd, createHillRoadSpec, HILL, {
+    name: 'hill-road',
+    mounds: [{ x: HILL.centerX, y: -1.5, z: HILL.centerZ, sx: 52, sy: 15, sz: 50 }],
+  });
+}
+
+export function addOuterRoad(scene, mainCurve, materials, lowEnd = false) {
+  return addElevatedRoad(scene, mainCurve, materials, lowEnd, createOuterRoadSpec, OUTER, {
+    name: 'outer-road',
+    mounds: [
+      { x: -70, y: -2, z: -190, sx: 70, sy: 17, sz: 62 },
+      { x: 30, y: -2.5, z: -232, sx: 78, sy: 18, sz: 52 },
+      { x: 96, y: -1.5, z: -168, sx: 44, sy: 12, sz: 56 },
+    ],
+  });
+}
+
+/**
+ * Checkpoint gates on the branch roads: two posts and an emissive cross-beam at each
+ * fraction. Returns the gate positions for `createCheckpointTracker`.
+ */
+export function addCheckpointGates(scene, materials, specs) {
+  const group = new THREE.Group();
+  group.name = 'checkpoint-gates';
+  const posts = [];
+  const beams = [];
+  const points = [];
+  const tangent = new THREE.Vector3();
+
+  for (const spec of specs) {
+    const th = spec.width;
+    for (const fraction of spec.fractions) {
+      const frame = frameAt(spec.curve, fraction, tangent);
+      const half = th * 0.5 + 0.55;
+      const rotY = Math.atan2(frame.tx, frame.tz);
+      for (const side of [-1, 1]) {
+        posts.push({
+          x: frame.x + frame.nx * side * half,
+          y: frame.y + 2.2,
+          z: frame.z + frame.nz * side * half,
+          rotationY: rotY,
+        });
+      }
+      beams.push({
+        x: frame.x,
+        y: frame.y + 4.4,
+        z: frame.z,
+        rotationY: rotY,
+        scale: { x: th + 1.1, y: 1, z: 1 },
+      });
+      points.push({ x: frame.x, y: frame.y, z: frame.z, route: spec.name });
+    }
+  }
+
+  if (posts.length) {
+    group.add(buildInstances(
+      new THREE.BoxGeometry(0.34, 4.4, 0.34),
+      materials.post,
+      posts,
+      { name: 'checkpoint-posts' }
+    ));
+    group.add(buildInstances(
+      new THREE.BoxGeometry(1, 0.36, 0.36),
+      materials.marker,
+      beams,
+      { name: 'checkpoint-beams' }
+    ));
+  }
+  scene.add(group);
+  return { group, points };
 }

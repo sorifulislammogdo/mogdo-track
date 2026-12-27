@@ -31,15 +31,18 @@ not part of this release and are planned for v1.0+.
 ## Features
 
 - **Three worlds:** *City Circuit* (a street race through a procedurally built town), *Country Track* (open circuit with woods and rolling hills) and ***Free Roam*** — the whole city with no track at all, building collision and a trip computer
-- **Two play styles:** *Free drive* (roam or race laps) and ***Stop-to-stop bus*** (a six-stop route with passengers, fare in ৳, damage and a trip summary)
+- **Three play styles:** *Free drive* (roam or race laps), ***Stop-to-stop bus*** (a six-stop route with passengers, fare in ৳, damage and a trip summary) and ***Chase / Weaving Rush*** (dense four-lane traffic, near-miss bonuses, boost and shield pickups, and an opening 1-star police chase)
 - **16 playable vehicles** from the Kenney Car Kit, including two bus / coach presets with their own physics, plus a separate seat count for the route
 - **Vehicle physics** with Ackermann steering, slip-angle drift, a grip limit, load transfer and suspension
 - **AI traffic** with own models, lane following, lane changes around slower cars, guardrail containment and a lap counter per rival. Density is low / medium / high (5 / 7 / 8 active rivals). Two speed tiers: **cruise traffic** in Free Roam and the bus route, and **competitive race rivals** on the circuits, still slower than the player's cars so overtaking has clear headroom
 - **Lap timing** including sector checkpoints, track-limit detection, a stored best-time table and a **ghost** of your fastest lap
-- **Coins and points:** 44 spinning coins (24 on low-end devices) along the racing line with sound, HUD counter and respawn; **+5** per coin, **+100** per valid lap and **+200** bonus for a lap finished in first place. Score is saved in `mogdotrack.score.v1` and shown in a compact HUD counter and the Settings records list
+- **Coins and points:** coin arcs along the racing line, the hill branch and the mountain loop (72 coins, 23 on low-end devices) with sound, pickup flash, a **×1–×5 combo** counter and respawn. Points: **+5** per coin (times combo), **+100** per valid lap, **+200** bonus for a lap finished in first place, **+25** per checkpoint gate, **+15** per near miss, **+150** for evading the police. Score is saved in `mogdotrack.score.v1` and shown in a compact HUD counter and the Settings records list
 - **Obstacles** (cones, crates, debris) that fly off and cost you momentum when you clip them
 - **Wide city-corridor circuit** (639 m lap, about 200 × 170 m): 15 m road, gentle sweeping bends, continuous guardrails with six bus-stop openings and lay-bys, smooth wall sliding (no bounce) and a quick Unstuck (`U` / HUD / touch button)
-- **Bigger map:** the city grid now reaches about 216 × 180 m (with staggered secondary streets for branching side streets), and a **230 m elevated hill / mountain branch road** (climbing to about 15 m with its own continuous guardrails, pillars and hill) leaves the east side of the loop and rejoins it further north. The main loop and all six bus stops stay intact
+- **Open city sectors:** four-lane avenues (16 m, two street rows wide) divide the interior and surrounding grid into named sectors — commercial blocks, residential blocks, plazas and parks — with bus lay-bys, lamp-post straights, kiosks and cone props. Four **avenue gates** open both sides of the main loop guardrail so the city can be explored; buildings stop the car instead of an invisible wall
+- **Outward branch roads:** a **230 m elevated hill branch** (east) and a new **outer mountain loop** (south, about 16 m climb) leave the main loop into wide scenic curves, each with continuous guardrails, pillars, hill mounds, **checkpoint gates** and coin arcs. The main loop and all six bus stops stay intact
+- **Wanted / police chase:** speeding (over 85 km/h), collisions and hit-and-run raise a 1–3 star alert. One or two police cruisers (one on low-end) spawn with flashing red / blue roof beacons and a siren, chase the player around the circuit or into the city, and are shown as blue dots on the minimap. Escape by staying calm and far from them: the HUD shows the star level and the escape countdown; points are awarded for evading. A cruiser holding a stopped player busts the player and resets the car to the road
+- **Weaving Rush pickups:** boost (cyan octahedron, +28 % top speed for 6 s) and shield (green ring, absorbs one wall, prop or route hit) placed along the circuit and the branch roads in Chase / Weaving Rush
 - **Stable handling:** speed-sensitive steering capped by available grip (no instant spin-out at speed), firmer braking, and strict continuous rail containment for both the player and AI (the car slides along the rail and is never pushed outside the track)
 - **Guardrails and building collision**, minimap with route stops and a waypoint arrow, live tuning panel
 - **Four lighting presets:** day, evening, night and load-shedding (street lamps off, headlights only)
@@ -104,10 +107,12 @@ and touch control mode.
 **Low-end mode** (chosen automatically on phones, 2–4 GB RAM devices and two-core
 machines, or set by hand) trades detail for stable frame pacing:
 
-- DPR capped at **1.25** (high quality uses 2)
+- DPR capped at **1.25** (high quality uses 2); adaptive DPR steps it down (0.2 at a time,
+  to 0.85 on low-end / 1.0 on desktop) when the average frame rate stays under 30 fps
 - shadows off, basic shadow map on desktop low-end
-- traffic limited to **5 rivals**
-- city grid built at **72 %** extent, **24 coins** instead of 44, no shader-error checks
+- traffic limited to **5 rivals**, **one** police cruiser
+- city grid built at **72 %** extent, **23 coins** instead of 72, no shader-error checks
+- weather capped at 90 dust particles and 240 rain streaks (200 / 650 normally)
 - smaller WebGL buffers and no exhaust particles on AI cars
 
 Storage keys are split on purpose:
@@ -235,16 +240,21 @@ src/
 │   ├── instancing.js           InstancedMesh helpers
 │   ├── trackPath.js            Allocation-free track geometry queries
 │   ├── pathDriver.js           Pure-pursuit driver (autopilot + AI)
-│   ├── collisionSystem.js      Props, guardrail containment, buildings
-│   ├── aiRivalsController.js   Rival driver, lanes, levels, lap counting, speed tiers
-│   ├── coins.js                Coin field and persistent score storage
+│   ├── collisionSystem.js      Props, guardrail containment, avenue gates, buildings
+│   ├── aiRivalsController.js   Rival driver, lanes, levels, lap counting, race/cruise/weave tiers
+│   ├── coins.js                Coin arcs, pickups and persistent score storage
+│   ├── checkpoints.js          Checkpoint gate tracker for the branch roads
+│   ├── wantedSystem.js         Speeding / collision / hit-and-run rules, stars, escape and bust timers
+│   ├── policeController.js     Police cruisers: pursuit, rail containment, beacons
+│   ├── weaveSystem.js          Near-miss detection for Weaving Rush
 │   ├── lapController.js        Lap times, checkpoints, ghost sampling
 │   └── …                       Camera, loop, renderer, audio, tuning, minimap
 ├── scene/
 │   ├── createScene.js          Assembles the world per game mode
-│   ├── city.js                 City grid, street auto-tiling, building collision
-│   ├── track.js                Road surface, kerbs, guardrails, stop openings, hill branch
+│   ├── city.js                 City grid, avenues, districts, lay-bys, props, auto-tiling, collision
+│   ├── track.js                Road surface, kerbs, guardrails, avenue gates, hill + mountain branches, checkpoint gates
 │   ├── coinField.js            Instanced coin rendering
+│   ├── pickupField.js          Instanced boost / shield pickup rendering
 │   ├── materials.js            Shared materials
 │   └── …                       Terrain, lighting, props, weather
 └── ui/
@@ -267,18 +277,23 @@ from `Previews/<id>.png` automatically:
 in [`src/config/vehicleConfig.js`](src/config/vehicleConfig.js).
 
 **Track** — the circuit is a large city-corridor loop (about 200 × 170 m, 15 m wide,
-four wide sweeping bends) plus the elevated hill branch (`HILL` and `createHillRoadSpec`).
-Its control points and widths live in `CONTROL_POINTS` and `TRACK` in
+four wide sweeping bends) plus the elevated hill branch (`HILL`, `createHillRoadSpec`)
+and the outer mountain loop (`OUTER`, `createOuterRoadSpec`). Its control points and
+widths live in `CONTROL_POINTS`, `TRACK`, `HILL` and `OUTER` in
 [`src/scene/track.js`](src/scene/track.js). Guardrails are continuous wall ribbons with
-a clean opening at each bus stop and at the two hill junctions.
+a clean opening at each bus stop, at both branch junctions and at the four avenue
+gates (`AVENUE_GATES`).
 
-**Scoring** — coin, lap and win point values live at the top of
-[`src/core/coins.js`](src/core/coins.js). Rival speed tiers and lanes live in
+**Scoring** — coin, lap, win, checkpoint, near-miss and evade point values live at the
+top of [`src/core/coins.js`](src/core/coins.js). Rival speed tiers and lanes live in
 `SPEED_TIERS` in [`src/core/aiRivalsController.js`](src/core/aiRivalsController.js).
+Wanted rules and timers live in `WANTED_RULES` in
+[`src/core/wantedSystem.js`](src/core/wantedSystem.js).
 
-**City** — block size, street spacing, green ratio and extent live in `CITY_LAYOUT`
-(City Circuit) and `FREEROAM_LAYOUT` (Free Roam) in
-[`src/config/cityCatalog.js`](src/config/cityCatalog.js).
+**City** — block size, street spacing, avenue width, green ratio and extent live in
+`CITY_LAYOUT` (City Circuit) and `FREEROAM_LAYOUT` (Free Roam) in
+[`src/config/cityCatalog.js`](src/config/cityCatalog.js). District rules (`commercial`,
+`residential`, `plaza`, `park`) live in `DISTRICT_RULES` in [`src/scene/city.js`](src/scene/city.js).
 
 **Branding** — the page title and meta tags live in [`index.html`](index.html). The
 start screen and HUD brand labels are also in `index.html`, styled by [`style.css`](style.css).
@@ -324,7 +339,8 @@ Both layers below are distributed under the same MIT License:
 
 - The original upstream MIT copyright notice in [`LICENSE`](LICENSE) is kept unchanged.
 - Attribution for the upstream base, CC0 assets and the Mogdo Track customization layer
-  is recorded in [`NOTICE`](NOTICE).
+  (Soriful Islam Mogdo / Mogdo Studio · মুগ্ধ স্টুডিও) is recorded in [`NOTICE`](NOTICE)
+  and [`CREDITS.md`](CREDITS.md), and shown in the start-screen footer.
 - Three.js is loaded from a CDN and is not redistributed in this repository; it is also
   MIT licensed.
 

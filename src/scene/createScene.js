@@ -14,14 +14,19 @@ import { addStreetLights, createPointLightPool } from './lights.js';
 import { addTrackObstacles } from './obstacles.js';
 import { createSceneMaterials } from './materials.js';
 import {
+  addCheckpointGates,
   addGuardrails,
   addHillRoad,
+  addOuterRoad,
   addTrackMesh,
   buildRacingLine,
   createHillRoadSpec,
+  createOuterRoadSpec,
   createTrackCurve,
   sampleCenterline,
+  AVENUE_GATES,
   HILL,
+  OUTER,
 } from './track.js';
 import { addWeatherEffects } from './weather.js';
 import { disposeObject3D } from '../core/disposal.js';
@@ -363,6 +368,32 @@ function buildTrafficLoop(streetEvery, ringCells) {
   return waypoints;
 }
 
+/**
+ * Police cruisers for the wanted system. They are created hidden with the world and
+ * only shown when a chase starts. Low-end devices get one cruiser, others two.
+ */
+async function createPoliceCars(scene, lowEnd) {
+  const count = lowEnd ? 1 : 2;
+  const entry = RIVAL_CARS.find((r) => r.id === 'police') ?? RIVAL_CARS[0];
+  const cars = await Promise.all(Array.from({ length: count }, async () => {
+    const car = await Vehicle.create(
+      new THREE.Vector3(0, -40, 0),
+      carConfigOverride(entry, {
+        model: { id: 'police', bodyLength: entry.bodyLength ?? 4.2 },
+        lights: { realtime: false },
+        effects: { exhaustParticles: 0 },
+        dynamics: { maxSpeed: 27, accelRate: 16.5, gripLimit: 19, brakeRate: 21 },
+      })
+    );
+    car.group.visible = false;
+    car.group.name = 'police-cruiser';
+    car.displayName = 'Police';
+    scene.add(car.group);
+    return car;
+  }));
+  return cars;
+}
+
 /** City free roam: the whole grid, no circuit, no lap timing. */
 async function createFreeRoamWorld(base, materials, { carId, rivalCount, lowEnd = false }) {
   const { scene, camera } = base;
@@ -419,7 +450,16 @@ async function createFreeRoamWorld(base, materials, { carId, rivalCount, lowEnd 
     })
   );
 
-  const weather = addWeatherEffects(scene, { baseZ: 0, area: 220, particleCount: 180, maxHeight: 9 });
+  // Low-end: fewer dust / rain particles so the particle fill never stalls a phone.
+  const weather = addWeatherEffects(scene, {
+    baseZ: 0, area: 220,
+    particleCount: lowEnd ? 90 : 180,
+    rainCount: lowEnd ? 240 : 650,
+    rainArea: lowEnd ? 46 : 64,
+    maxHeight: 9,
+  });
+
+  const policeCars = await createPoliceCars(scene, lowEnd);
 
   // The lamp posts are modelled into the road tiles but carry no light of their own.
   const streetLights = createPointLightPool(scene, city.lampPosts, {
@@ -440,7 +480,7 @@ async function createFreeRoamWorld(base, materials, { carId, rivalCount, lowEnd 
   }
   updateShadowFocus(car.group.position);
 
-  return { city, car, rivals, racingPath, loopWaypoints, weather, streetLights, updateShadowFocus };
+  return { city, car, rivals, policeCars, racingPath, loopWaypoints, weather, streetLights, updateShadowFocus };
 }
 
 /**
@@ -489,12 +529,16 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
       freeRoam: true,
       car: world.car,
       rivals: world.rivals,
+      policeCars: world.policeCars,
       cityStats: world.city.stats,
       cityCollider: world.city.collider,
       cityCells: world.city.cells,
       racingPath: world.racingPath,
       racingWaypoints: world.loopWaypoints,
       hillWaypoints: null,
+      outerWaypoints: null,
+      checkpointPoints: [],
+      avenueGates: AVENUE_GATES,
       extraPaths: [],
       centerPath: null,
       finishLine: null,
@@ -517,6 +561,7 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
         world.weather.dispose();
         world.car.dispose();
         for (const rival of world.rivals) rival.dispose();
+        for (const cruiser of world.policeCars) cruiser.dispose();
         disposeObject3D(scene);
         disposeMaterials();
         scene.clear();
@@ -529,28 +574,48 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
   const curve = createTrackCurve();
   const mainTotal = curve.getLength();
 
-  // The hill branch leaves and rejoins the main loop on the east side. Its two
-  // junctions need gaps in the main guardrail so a car can drive through them.
+  // The hill branch and the outer mountain loop leave and rejoin the main loop, and
+  // four avenue gates open both sides of the loop so the city can be explored. Every
+  // junction needs a gap in the main guardrail.
   const hillSpec = createHillRoadSpec(curve);
+  const outerSpec = createOuterRoadSpec(curve);
   const up = new THREE.Vector3();
-  const hillOpenings = [
-    { u: HILL.junctionA, otherU: 0.04 },
-    { u: HILL.junctionB, otherU: 0.96 },
-  ].map(({ u, otherU }) => {
+  const junctionOpening = (u, other, half) => {
     const p = curve.getPointAt(u);
     curve.getTangentAt(u, up);
-    const other = hillSpec.curve.getPointAt(otherU);
     const dx = other.x - p.x;
     const dz = other.z - p.z;
     const side = (dx * -up.z + dz * up.x) >= 0 ? 1 : -1;
     const s = u * mainTotal;
-    return { side, start: s - HILL.junctionHalf, end: s + HILL.junctionHalf };
-  });
+    return { side, start: s - half, end: s + half };
+  };
+  const branchOpenings = [
+    junctionOpening(HILL.junctionA, hillSpec.curve.getPointAt(0.04), HILL.junctionHalf),
+    junctionOpening(HILL.junctionB, hillSpec.curve.getPointAt(0.96), HILL.junctionHalf),
+    junctionOpening(OUTER.junctionA, outerSpec.curve.getPointAt(0.03), OUTER.junctionHalf),
+    junctionOpening(OUTER.junctionB, outerSpec.curve.getPointAt(0.97), OUTER.junctionHalf),
+  ];
+  // Avenue gates open BOTH sides of the loop into the city avenues.
+  const avenueOpenings = AVENUE_GATES.flatMap((gate) => [1, -1].map((side) => {
+    const s = gate.u * mainTotal;
+    return { side, start: s - gate.half, end: s + gate.half };
+  }));
 
   const { roadWidth, finishLine } = addTrackMesh(scene, curve, materials, { isCity });
-  addGuardrails(scene, curve, roadWidth, materials, hillOpenings);
+  addGuardrails(scene, curve, roadWidth, materials, [...branchOpenings, ...avenueOpenings]);
   const hillRoad = addHillRoad(scene, curve, materials, lowEnd);
   const hillPath = createTrackPath(hillRoad.waypoints, { closed: false });
+  const outerRoad = addOuterRoad(scene, curve, materials, lowEnd);
+  const outerPath = createTrackPath(outerRoad.waypoints, { closed: false });
+  const extraPaths = [
+    { path: hillPath, corridor: hillRoad.corridor },
+    { path: outerPath, corridor: outerRoad.corridor },
+  ];
+  // Checkpoint gates on the hill branch and the outer mountain loop.
+  const checkpointGates = addCheckpointGates(scene, materials, [
+    { curve: hillRoad.curve, width: HILL.width, fractions: [0.3, 0.62], name: 'hill' },
+    { curve: outerRoad.curve, width: OUTER.width, fractions: [0.16, 0.36, 0.56, 0.78], name: 'mountain' },
+  ]);
   // 40 poles cover the larger loop (instanced; the real-light pool stays at 4).
   const streetLights = addStreetLights(scene, curve, roadWidth, materials, 40);
 
@@ -559,10 +624,19 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
   const centerPath = createTrackPath(sampleCenterline(curve, 256));
 
   // The surroundings are the scenario: a Kenney city grid, or the original tree ring.
+  // Branch roads are cleared from the city grid so no building sits on the mountain road.
   let cityStats = null;
+  let cityCollider = null;
   if (isCity) {
-    const city = await addCity(scene, centerPath, lowEnd ? { lowEnd: true } : {});
+    const city = await addCity(scene, centerPath, {
+      ...(lowEnd ? { lowEnd: true } : {}),
+      clearPaths: [
+        { path: hillPath, clear: 13 },
+        { path: outerPath, clear: 13 },
+      ],
+    });
     cityStats = city.stats;
+    cityCollider = city.collider;
   } else {
     addBackgroundTrees(scene, materials);
   }
@@ -618,10 +692,17 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
     })
   );
 
+  // ── Police cruisers (hidden until the wanted level rises)
+  const policeCars = await createPoliceCars(scene, lowEnd);
+
   // ── Props & weather
   const obstacles = await addTrackObstacles(scene, curve, roadWidth);
   const weather = addWeatherEffects(scene, {
-    baseZ: 10, area: 230, particleCount: 200, maxHeight: 9,
+    baseZ: 10, area: 230,
+    particleCount: lowEnd ? 90 : 200,
+    rainCount: lowEnd ? 240 : 650,
+    rainArea: lowEnd ? 46 : 64,
+    maxHeight: 9,
   });
 
   // Street-light pool plus the travelling shadow focus, in one controller.
@@ -650,17 +731,22 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
     camera,
     car,
     rivals,
+    policeCars,
     scenario,
     freeRoam: false,
     cityStats,
-    cityCollider: null,
+    cityCollider,
     curve,
     centerPath,
     racingPath,
     racingWaypoints,
     hillRoad,
+    outerRoad,
     hillWaypoints: hillRoad.waypoints,
-    extraPaths: [{ path: hillPath, corridor: hillRoad.corridor }],
+    outerWaypoints: outerRoad.waypoints,
+    checkpointPoints: checkpointGates.points,
+    avenueGates: AVENUE_GATES,
+    extraPaths,
     roadWidth,
     finishLine,
     startPose: start,
@@ -682,6 +768,7 @@ export async function createScene({ carId = 'sedan', rivalCount = 4, scenario = 
       weather.dispose();
       car.dispose();
       for (const rival of rivals) rival.dispose();
+      for (const cruiser of policeCars) cruiser.dispose();
       disposeObject3D(scene);
       disposeMaterials();
       scene.clear();

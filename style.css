@@ -80,7 +80,8 @@ canvas { display: block; width: 100%; height: 100%; }
 
 .hud__score {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 2px 10px;
   margin: -4px 0 6px;
   font-family: var(--mono);
   font-size: 11px;
@@ -89,6 +90,10 @@ canvas { display: block; width: 100%; height: 100%; }
 }
 .hud__score-item b { color: var(--accent-warm); font-weight: 700; }
 .hud__score.is-pop { animation: score-pop 260ms ease-out; }
+.hud__score-item[hidden] { display: none !important; }
+.hud__combo { color: var(--ok); font-weight: 700; }
+.hud__wanted { color: #ff7b7b; font-weight: 700; }
+.hud__buff { color: var(--accent); }
 @keyframes score-pop {
   0% { transform: scale(1); }
   40% { transform: scale(1.12); color: var(--accent); }
@@ -668,6 +673,7 @@ kbd {
 .start__head-side { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
 .btn--lang { padding: 6px 12px; font-size: 12px; }
 .start__status-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.start__credits { margin: 10px 0 0; text-align: center; font-size: 10.5px; line-height: 1.5; color: var(--text-dim); }
 .start__records { margin: 0; font-family: var(--mono); font-size: 11px; color: var(--accent-warm); }
 .start__error {
   margin: 0;
@@ -680,7 +686,7 @@ kbd {
   font-family: var(--mono);
   font-size: 11px;
 }
-.playmodes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.playmodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 8px; }
 .playmode {
   display: flex;
   flex-direction: column;

@@ -4,6 +4,7 @@ import { buildInstances } from '../core/instancing.js';
 import {
   BUILDINGS, CITY_LAYOUT, CITY_MODEL_IDS, CITY_Y, GREEN, GROUND, ROADS, TILE, cityModelPath,
 } from '../config/cityCatalog.js';
+import { PROP_KINDS, modelPath } from '../config/carCatalog.js';
 
 /**
  * Turns the country circuit into a street circuit.
@@ -88,6 +89,7 @@ function pickWeighted(list, roll) {
  * @param {object} options          layout overrides
  */
 export async function addCity(scene, centerPath, options = {}) {
+  const clearPaths = options.clearPaths ?? [];
   const layout = { ...CITY_LAYOUT, ...options };
   // Low-memory devices: keep the streets, drop the far blocks that cost instances.
   if (options.lowEnd) {
@@ -98,6 +100,29 @@ export async function addCity(scene, centerPath, options = {}) {
     layout.radiusZ = Math.round(layout.radiusZ * options.expand);
   }
   const freeRoam = !centerPath;
+
+  // Avenues: two 8 m street rows side by side make a 16 m, four-lane arterial every
+  // `avenueEvery` cells. The avenue grid also divides the city into sectors (districts).
+  const avenueEvery = layout.avenueEvery ?? 8;
+  const avenueWidth = layout.avenueWidth ?? 2;
+  const posMod = (v, m) => ((v % m) + m) % m;
+  const onAvenueCell = (gx, gz) => avenueEvery > 0 && (
+    posMod(gx, avenueEvery) < avenueWidth || posMod(gz, avenueEvery) < avenueWidth
+  );
+  const districtTypes = ['commercial', 'residential', 'plaza', 'park'];
+  const districtFor = (gx, gz) => {
+    if (avenueEvery <= 0) return 'commercial';
+    const sx = Math.floor(gx / avenueEvery);
+    const sz = Math.floor(gz / avenueEvery);
+    const h = (Math.imul(sx + 17, 73856093) ^ Math.imul(sz - 9, 19349663)) >>> 0;
+    return districtTypes[h % districtTypes.length];
+  };
+  const DISTRICT_RULES = {
+    commercial: { greenChance: 0.06, plazaChance: 0.04, parkChance: 0.0, height: 1.14 },
+    residential: { greenChance: 0.3, plazaChance: 0.08, parkChance: 0.12, height: 0.9 },
+    plaza: { greenChance: 0.18, plazaChance: 0.4, parkChance: 0.05, height: 0.96 },
+    park: { greenChance: 0.58, plazaChance: 0.16, parkChance: 0.32, height: 0.86 },
+  };
 
   // ── Load every tile once and flatten it for instancing
   const assets = new Map();
@@ -113,7 +138,22 @@ export async function addCity(scene, centerPath, options = {}) {
 
   if (!assets.size) {
     console.warn('[city] no city models available, skipping city build');
-    return { group: new THREE.Group(), stats: { cells: 0 } };
+    return { group: new THREE.Group(), stats: { cells: 0 }, cells: new Map(), streetCells: [], lampPosts: [], collider: { resolve: () => 0 } };
+  }
+
+  // Optional district props reuse existing car-kit models (cone, box). If a prop is
+  // missing the district still builds; props are skipped one by one with a warning.
+  const propAssets = new Map();
+  for (const kind of ['cone', 'box']) {
+    const def = PROP_KINDS[kind];
+    if (!def) continue;
+    try {
+      const model = await loadModel(modelPath(def.id));
+      const flat = flattenToGeometry(model);
+      if (flat) propAssets.set(kind, flat);
+    } catch (err) {
+      console.warn(`[city] optional prop "${kind}" missing, skipping`);
+    }
   }
 
   const cols = Math.floor(layout.radiusX / TILE);
@@ -128,6 +168,15 @@ export async function addCity(scene, centerPath, options = {}) {
     for (let gz = -rows; gz <= rows; gz++) {
       const x = gx * TILE;
       const z = centerZ + gz * TILE;
+
+      // Keep the outward branch roads (hill + mountain loop) free of city tiles.
+      if (clearPaths.length) {
+        let blocked = false;
+        for (const entry of clearPaths) {
+          if (entry.path.nearest(x, z, -1).distance < (entry.clear ?? 12)) { blocked = true; break; }
+        }
+        if (blocked) continue;
+      }
 
       let distance = Infinity;
       let inside = false;
@@ -148,7 +197,12 @@ export async function addCity(scene, centerPath, options = {}) {
         }
       }
 
-      cells.set(key(gx, gz), { gx, gz, x, z, distance, inside, type: 'block' });
+      cells.set(key(gx, gz), {
+        gx, gz, x, z, distance, inside,
+        type: 'block',
+        district: districtFor(gx, gz),
+        avenue: onAvenueCell(gx, gz),
+      });
     }
   }
 
@@ -158,9 +212,18 @@ export async function addCity(scene, centerPath, options = {}) {
   const onStreetCell = (gx, gz) => (
     gx % layout.streetEvery === 0
     || gz % layout.streetEvery === 0
+    || onAvenueCell(gx, gz)
     || (layout.branchEvery > 0
       && (gx % layout.branchEvery === layout.branchOffset || gz % layout.branchEvery === layout.branchOffset))
   );
+
+  const blockRole = (cell) => {
+    const rule = DISTRICT_RULES[cell.district] ?? DISTRICT_RULES.commercial;
+    const roll = hash2(cell.gx * 53, cell.gz * 71);
+    if (roll < rule.parkChance) return 'park';
+    if (roll < rule.parkChance + rule.plazaChance) return 'plaza';
+    return 'block';
+  };
 
   for (const cell of cells.values()) {
     const onStreet = onStreetCell(cell.gx, cell.gz);
@@ -171,7 +234,7 @@ export async function addCity(scene, centerPath, options = {}) {
       const radius = Math.hypot(cell.x, cell.z - centerZ);
       if (onStreet) cell.type = 'street';
       else if (layout.parkRing && radius > layout.parkRing) cell.type = 'park';
-      else cell.type = 'block';
+      else cell.type = blockRole(cell);
       continue;
     }
 
@@ -192,11 +255,10 @@ export async function addCity(scene, centerPath, options = {}) {
         cell.type = 'street';
         continue;
       }
-      const roll = hash2(cell.gx * 53, cell.gz * 71);
-      cell.type = roll < 0.2 ? 'park' : 'block';
+      cell.type = blockRole(cell);
       continue;
     }
-    cell.type = onStreet ? 'street' : 'block';
+    cell.type = onStreet ? 'street' : blockRole(cell);
   }
 
   // A single fountain marks the middle: the circuit infield, or the town square.
@@ -265,6 +327,20 @@ export async function addCity(scene, centerPath, options = {}) {
     }
   }
 
+  // Bus lay-bys along the avenues: pavement cells right beside an avenue, spaced out.
+  let laybyBudget = freeRoam ? 8 : 14;
+  for (const cell of cells.values()) {
+    if (cell.type !== 'block' || laybyBudget <= 0) continue;
+    const besideAvenue = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ox, oz]) => {
+      const n = cells.get(key(cell.gx + ox, cell.gz + oz));
+      return n && n.type === 'street' && n.avenue;
+    });
+    if (!besideAvenue) continue;
+    if (hash2(cell.gx * 47, cell.gz * 53) > 0.12) continue;
+    cell.type = 'layby';
+    laybyBudget -= 1;
+  }
+
   // ── Pass 3: emit placements
   const placements = new Map(); // model id -> placement[]
   const push = (id, placement) => {
@@ -272,11 +348,17 @@ export async function addCity(scene, centerPath, options = {}) {
     if (!placements.has(id)) placements.set(id, []);
     placements.get(id).push(placement);
   };
+  const propPlacements = new Map();
+  const addProp = (kind, placement) => {
+    if (!propAssets.has(kind)) return;
+    if (!propPlacements.has(kind)) propPlacements.set(kind, []);
+    propPlacements.get(kind).push(placement);
+  };
 
   const isStreet = (gx, gz) => cells.get(key(gx, gz))?.type === 'street';
-  const stats = { street: 0, building: 0, green: 0, sidewalk: 0, park: 0 };
+  const stats = { street: 0, building: 0, green: 0, sidewalk: 0, park: 0, layby: 0, props: 0 };
 
-  const solids = [];      // building footprints, for free-roam collision
+  const solids = [];      // building footprints, for city collision
   const lampPosts = [];   // road tiles that carry lamp posts, for the night light pool
 
   for (const cell of cells.values()) {
@@ -284,6 +366,19 @@ export async function addCity(scene, centerPath, options = {}) {
 
     if (cell.type === 'sidewalk') {
       push(GROUND.pavement, base);
+      stats.sidewalk++;
+      continue;
+    }
+
+    if (cell.type === 'layby') {
+      // Bus lay-by beside a four-lane avenue: pavement, a kiosk/shelter and a cone.
+      push(GROUND.pavement, base);
+      addProp('box', {
+        x: cell.x + 1.4, y: CITY_Y + 0.06, z: cell.z - 1.0,
+        scale: 2.1, rotationY: Math.floor(hash2(cell.gx, cell.gz) * 4) * Math.PI * 0.5,
+      });
+      addProp('cone', { x: cell.x - 2.2, y: CITY_Y + 0.06, z: cell.z + 2.0, scale: 1.5 });
+      stats.layby++;
       stats.sidewalk++;
       continue;
     }
@@ -300,6 +395,17 @@ export async function addCity(scene, centerPath, options = {}) {
       if (roll < 0.34) push('grass-trees-tall', { ...base, rotationY: turn });
       else if (roll < 0.52) push('grass-trees', { ...base, rotationY: turn });
       else push(GROUND.pavement, base);
+      // Plaza props: a few cones / kiosk boxes on the paved squares.
+      const propRoll = hash2(cell.gx * 29, cell.gz * 37);
+      if (propRoll < 0.2) {
+        const px = cell.x + (hash2(cell.gx, cell.gz + 3) - 0.5) * 3.4;
+        const pz = cell.z + (hash2(cell.gx + 5, cell.gz) - 0.5) * 3.4;
+        addProp(propRoll < 0.08 ? 'box' : 'cone', {
+          x: px, y: CITY_Y + 0.06, z: pz,
+          scale: propRoll < 0.08 ? 1.6 : 1.4,
+          rotationY: roll * Math.PI * 2,
+        });
+      }
       stats.park++;
       continue;
     }
@@ -330,9 +436,11 @@ export async function addCity(scene, centerPath, options = {}) {
       continue;
     }
 
-    // Regular block cell: building or green space.
+    // Regular block cell: building or green space, shaped by the district.
+    const rule = DISTRICT_RULES[cell.district] ?? DISTRICT_RULES.commercial;
+    const greenChance = layout.greenChance === 0.2 ? rule.greenChance : layout.greenChance;
     const roll = hash2(cell.gx * 31, cell.gz * 17);
-    if (roll < layout.greenChance) {
+    if (roll < greenChance) {
       const pick = pickWeighted(GREEN, hash2(cell.gx + 3, cell.gz + 11));
       push(pick.id, { ...base, rotationY: Math.floor(hash2(cell.gz, cell.gx) * 4) * Math.PI * 0.5 });
       stats.green++;
@@ -342,11 +450,12 @@ export async function addCity(scene, centerPath, options = {}) {
     const pick = pickWeighted(BUILDINGS, hash2(cell.gx - 5, cell.gz + 7));
     // Buildings face the nearest street; a quarter turn is enough to break up the grid.
     const turn = Math.floor(hash2(cell.gx * 13, cell.gz * 29) * 4) * Math.PI * 0.5;
-    // Slight size variation, uniform so the proportions stay right.
-    const variation = 0.88 + hash2(cell.gx * 19, cell.gz * 23) * 0.34;
+    // Slight size variation, uniform so the proportions stay right; commercial
+    // sectors grow taller, park / residential sectors a little lower.
+    const variation = Math.min(1.25, (0.88 + hash2(cell.gx * 19, cell.gz * 23) * 0.34) * (rule.height ?? 1));
     push(pick.id, { ...base, rotationY: turn, scale: TILE * variation });
-    // Collide against the base plate, which is the full tile regardless of variation.
-    solids.push({ x: cell.x, z: cell.z, half: TILE * Math.min(variation, 1) * 0.5 });
+    // Collide against the full tile base plate so the car cannot clip into a wall.
+    solids.push({ x: cell.x, z: cell.z, half: TILE * 0.5 });
     stats.building++;
   }
 
@@ -360,6 +469,16 @@ export async function addCity(scene, centerPath, options = {}) {
       castShadow: !id.startsWith('road') && !id.startsWith('pavement') && id !== 'grass',
       receiveShadow: true,
     }));
+  }
+  // District props (lay-by kiosks, plaza cones) — optional, missing kinds are skipped.
+  for (const [kind, list] of propPlacements) {
+    const asset = propAssets.get(kind);
+    if (!asset) continue;
+    group.add(buildInstances(asset.geometry, asset.material, list, {
+      name: `city-prop-${kind}`,
+      castShadow: false,
+    }));
+    stats.props += list.length;
   }
   scene.add(group);
 

@@ -7,6 +7,8 @@ import { TRACK } from '../scene/track.js';
 const LANES_RACE = [5.4, 2.7, -2.7, -5.4, 5.4, 2.7, -2.7, -5.4];
 /** Cruise lanes: just two lanes, an easy flow of city traffic. */
 const LANES_CRUISE = [3.4, -3.4, 3.4, -3.4, 3.4, -3.4, 3.4, -3.4];
+/** Weave lanes: all four lanes filled, so the stream is dense across the road. */
+const LANES_WEAVE = [5.4, 2.7, -2.7, -5.4, 5.4, 2.7, -2.7, -5.4];
 
 /** Traffic density -> number of active rivals (7-8 AI vehicles on the circuit). */
 export const TRAFFIC_COUNTS = { low: 5, medium: 7, high: 8 };
@@ -20,6 +22,8 @@ export const TRAFFIC_COUNTS = { low: 5, medium: 7, high: 8 };
 export const SPEED_TIERS = {
   race: { speedScale: 1.18, accelScale: 1.15, paceScale: 1.0, paceMin: 0.8, lanes: LANES_RACE },
   cruise: { speedScale: 0.72, accelScale: 0.85, paceScale: 0.84, paceMin: 0.6, lanes: LANES_CRUISE },
+  // Chase / Weaving Rush: mid-speed four-lane streams, varied enough to weave through.
+  weave: { speedScale: 0.92, accelScale: 1.05, paceScale: 0.9, paceMin: 0.68, lanes: LANES_WEAVE },
 };
 
 /**
@@ -244,7 +248,7 @@ export function createAIRivalsController(rivals, path, playerCar = null, options
       return this.setActiveCount(TRAFFIC_COUNTS[level] ?? TRAFFIC_COUNTS.medium);
     },
     setTier(next) {
-      tier = next === 'race' ? 'race' : 'cruise';
+      tier = next === 'race' ? 'race' : (next === 'weave' ? 'weave' : 'cruise');
       applyTier();
       return tier;
     },

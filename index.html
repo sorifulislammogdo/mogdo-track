@@ -44,8 +44,11 @@
     <section id="hud" class="panel hud" hidden>
       <p class="hud__brand">Mogdo Track <span lang="bn">মুগ্ধ ট্র্যাক</span></p>
       <p class="hud__score" id="hud-score">
-        <span class="hud__score-item" title="Coins"><span aria-hidden="true">◎</span> <b id="hud-coins">0</b></span>
-        <span class="hud__score-item" title="Points"><span aria-hidden="true">★</span> <b id="hud-points">0</b></span>
+        <span class="hud__score-item" data-i18n-title="hud.coins" title="Coins"><span aria-hidden="true">◎</span> <b id="hud-coins">0</b></span>
+        <span class="hud__score-item" data-i18n-title="hud.points" title="Points"><span aria-hidden="true">★</span> <b id="hud-points">0</b></span>
+        <span class="hud__score-item hud__combo" id="hud-combo" hidden>×2</span>
+        <span class="hud__score-item hud__wanted" id="hud-wanted" data-i18n-title="hud.wanted" hidden>🚨★</span>
+        <span class="hud__score-item hud__buff" id="hud-buff" hidden>⚡</span>
       </p>
       <div class="hud__speed">
         <span id="hud-speed" class="hud__speed-value">0</span>
@@ -183,6 +186,10 @@
                   <strong data-i18n="start.playRoute">স্টপ-টু-স্টপ বাস</strong>
                   <span data-i18n="start.playRouteDesc">যাত্রী তুলুন, ভাড়া (৳) আয় করুন</span>
                 </button>
+                <button type="button" class="playmode" role="radio" data-playmode="weave" aria-checked="false">
+                  <strong data-i18n="start.playWeave">চেজ / উইভিং রাশ</strong>
+                  <span data-i18n="start.playWeaveDesc">ট্রাফিক ফাঁকি, নিয়ার-মিস কম্বো, বুস্ট, শিল্ড ও পুলিশ চেজ</span>
+                </button>
               </div>
             </section>
 
@@ -234,6 +241,7 @@
             <span id="start-button-label" data-i18n="start.start">শুরু করুন</span> <span aria-hidden="true">→</span>
           </button>
         </footer>
+        <p class="start__credits">Mogdo Track · মুগ্ধ ট্র্যাক — customized by Soriful Islam Mogdo / Mogdo Studio (মুগ্ধ স্টুডিও) · Based on RaceTrack contributors (MIT)</p>
       </div>
     </section>
   </div>

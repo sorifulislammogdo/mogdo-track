@@ -18,7 +18,7 @@ export const SETTING_DEFAULTS = {
   lighting: 'auto',       // auto | day | evening | night | loadshedding
   weather: 'clear',       // clear | rain
   touchControls: 'auto',  // auto | on | off
-  playMode: 'free',       // free | route
+  playMode: 'free',       // free | route | weave
 };
 
 const ALLOWED = {
@@ -28,7 +28,7 @@ const ALLOWED = {
   lighting: ['auto', 'day', 'evening', 'night', 'loadshedding'],
   weather: ['clear', 'rain'],
   touchControls: ['auto', 'on', 'off'],
-  playMode: ['free', 'route'],
+  playMode: ['free', 'route', 'weave'],
 };
 
 function sanitise(raw) {

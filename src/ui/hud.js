@@ -49,6 +49,9 @@ export function createHud(root) {
     score: root.querySelector('#hud-score'),
     coins: root.querySelector('#hud-coins'),
     points: root.querySelector('#hud-points'),
+    combo: root.querySelector('#hud-combo'),
+    wanted: root.querySelector('#hud-wanted'),
+    buff: root.querySelector('#hud-buff'),
   };
 
   const chipDefs = [
@@ -149,6 +152,35 @@ export function createHud(root) {
     if (state.score) {
       writeText(el.coins, 'coins', String(state.score.coins ?? 0));
       writeText(el.points, 'points', String(state.score.points ?? 0));
+    }
+
+    // Compact chase / combo / pickup status, inside the score row.
+    const combo = state.combo ?? 0;
+    if (el.combo) {
+      writeText(el.combo, 'combo', combo > 1 ? `×${combo}` : '');
+      if (last.comboHidden !== (combo <= 1)) {
+        last.comboHidden = combo <= 1;
+        el.combo.hidden = combo <= 1;
+      }
+    }
+    const stars = state.wanted ?? 0;
+    if (el.wanted) {
+      const escaping = stars > 0 && state.wantedCooldown > 0 && state.wantedCooldown < (state.wantedEscape ?? 14);
+      const label = stars > 0 ? `🚨${'★'.repeat(stars)}${escaping ? ` ${Math.ceil(state.wantedCooldown)}s` : ''}` : '';
+      writeText(el.wanted, 'wanted', label);
+      if (last.wantedHidden !== (stars <= 0)) {
+        last.wantedHidden = stars <= 0;
+        el.wanted.hidden = stars <= 0;
+      }
+    }
+    if (el.buff) {
+      const buff = state.boost ? '⚡' : (state.shield ? '🛡' : '');
+      writeText(el.buff, 'buff', buff);
+      if (last.buffHidden !== (buff === '')) {
+        last.buffHidden = buff === '';
+        el.buff.hidden = buff === '';
+        el.buff.title = state.boost ? t('hud.boost') : (state.shield ? t('hud.shield') : '');
+      }
     }
 
     writeText(el.lap, 'lap', String(state.lap));

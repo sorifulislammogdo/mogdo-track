@@ -6,7 +6,7 @@ import { t, applyI18n } from '../config/i18n.js';
 const CAR_KEY = 'racetrack.car.v1';
 const SCENARIO_KEY = 'racetrack.scenario.v1';
 const SCENARIOS = ['city', 'country', 'freeroam'];
-const PLAY_MODES = ['free', 'route'];
+const PLAY_MODES = ['free', 'route', 'weave'];
 
 /** Upper bounds used to normalise the stat bars; a little above the fastest car. */
 const STAT_RANGE = {

@@ -1,5 +1,5 @@
 import { createResult } from './trackPath.js';
-import { TRACK } from '../scene/track.js';
+import { TRACK, AVENUE_GATES } from '../scene/track.js';
 import { STOP_FRACTIONS } from './routeController.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -24,6 +24,30 @@ export function bodyHalfWidth(car) {
  * tangent. Speed is never reflected, so a glancing hit slides instead of bouncing,
  * and a square-on hit loses most of its speed without being thrown out of the map.
  */
+/**
+ * Opening allowance for guardrail gates (avenue gates): inside a gate window the
+ * corridor limit grows by `gate.depth`, so the car can drive out into the city and
+ * the rail never pushes it back. Shared by the player, AI and police containment.
+ */
+export function createGateExtra(gates, path) {
+  return function gateExtra(nearest) {
+    if (!path || !gates?.length) return 0;
+    const total = path.totalLength;
+    const s = nearest.s;
+    let extra = 0;
+    for (const gate of gates) {
+      const gateS = gate.u * total;
+      let ds = Math.abs(s - gateS);
+      if (ds > total * 0.5) ds = total - ds;
+      if (ds >= gate.half) continue;
+      const t = Math.min(1, Math.max(0, (gate.half - ds) / 2));
+      const smooth = t * t * (3 - 2 * t);
+      extra = Math.max(extra, gate.depth * smooth);
+    }
+    return extra;
+  };
+}
+
 export function createPathContainment(path, corridor, options = {}) {
   const result = createResult();
   let hint = -1;
@@ -31,15 +55,28 @@ export function createPathContainment(path, corridor, options = {}) {
   function measure(pos, radiusHalf) {
     const near = path.nearest(pos.x, pos.z, hint, result);
     hint = near.segment;
+    const gate = options.gateExtra ? options.gateExtra(near, pos) : 0;
+    // A car that drove out through an open gate and is roaming the city is no longer
+    // inside the rail corridor: skip containment instead of teleporting it back.
+    if (options.ignoreBeyond && gate <= 0 && near.distance > (corridor - radiusHalf) + options.ignoreBeyond) {
+      return { near, limit: corridor - radiusHalf, score: -Infinity, skipped: true, gate };
+    }
+    // Elevated branches only contain a car that is actually at that height (a city
+    // car passing under the hill road must not be pushed onto it).
+    if (options.maxHeightDelta && Math.abs((pos.y || 0) - near.y) > options.maxHeightDelta) {
+      return { near, limit: corridor - radiusHalf, score: -Infinity, skipped: true, gate };
+    }
     let limit = corridor - radiusHalf;
     if (options.bayExtra) limit += options.bayExtra(near, pos);
-    return { near, limit, score: near.distance - limit };
+    limit += gate;
+    return { near, limit, score: near.distance - limit, skipped: false, gate };
   }
 
   /** @returns {null | {normalDot:number, absSpeed:number, y:number}} contact, or null if inside. */
   function resolve(car, radiusHalf) {
     const pos = car.group.position;
     const hit = measure(pos, radiusHalf);
+    if (hit.skipped) return null;
     pos.y = hit.near.y;
     if (hit.score <= 0) return null;
 
@@ -134,13 +171,21 @@ export function createCollisionSystem(car, {
     return extra;
   }
 
+  const gateExtra = usesRails && path ? createGateExtra(AVENUE_GATES, path) : null;
   const mainContainment = path
-    ? createPathContainment(path, corridor, { bayExtra: usesRails ? bayExtra : null })
+    ? createPathContainment(path, corridor, {
+      bayExtra: usesRails ? bayExtra : null,
+      gateExtra,
+      ignoreBeyond: 3,
+    })
     : null;
   const containments = mainContainment ? [mainContainment] : [];
   for (const extra of extraPaths) {
     if (!extra || !extra.path) continue;
-    containments.push(createPathContainment(extra.path, extra.corridor ?? corridor));
+    containments.push(createPathContainment(extra.path, extra.corridor ?? corridor, {
+      ignoreBeyond: 3,
+      maxHeightDelta: 2.6,
+    }));
   }
 
   function hitProps() {
@@ -184,17 +229,19 @@ export function createCollisionSystem(car, {
     const pos = car.group.position;
     const half = radiusHalf();
 
-    // Pick the path the car is most inside of (smallest distance - limit).
-    let chosen = containments[0];
-    let best = chosen.measure(pos, half);
-    for (let i = 1; i < containments.length; i++) {
-      const candidate = containments[i];
+    // Pick the path the car is most inside of (smallest distance - limit). Skipped
+    // paths (the car is roaming outside the rails) never win.
+    let chosen = null;
+    let best = Infinity;
+    for (const candidate of containments) {
       const m = candidate.measure(pos, half);
-      if (m.score < best.score) {
-        best = m;
+      if (m.skipped) continue;
+      if (m.score < best) {
+        best = m.score;
         chosen = candidate;
       }
     }
+    if (!chosen) return;
 
     const contact = chosen.resolve(car, half);
     if (!contact) return;

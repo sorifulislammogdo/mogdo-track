@@ -90,9 +90,12 @@ export const FREEROAM_LAYOUT = {
   trackClear: 0,
   sidewalk: 0,
   streetEvery: 4,
-  /** Secondary (offset) street grid: staggered side streets and avenues. */
+  /** Secondary (offset) street grid: staggered side streets. */
   branchEvery: 9,
   branchOffset: 4,
+  /** Four-lane avenues: every 8 cells, 2 cells (16 m) wide. They also set sectors. */
+  avenueEvery: 8,
+  avenueWidth: 2,
   greenChance: 0.18,
   falloffStart: 999,
   /** Blocks this far out are parkland instead of buildings, to open up the horizon. */
@@ -113,10 +116,13 @@ export const CITY_LAYOUT = {
   sidewalk: 23,
   /** Every n-th grid line is a street. A value of 4 gives 3x3-cell blocks. */
   streetEvery: 4,
-  /** Staggered secondary grid for branching side streets / avenues. */
+  /** Staggered secondary grid for branching side streets. */
   branchEvery: 9,
   branchOffset: 4,
-  /** Chance a non-street block cell becomes green space instead of a building. */
+  /** Four-lane avenues: every 8 cells, 2 cells (16 m) wide. They divide the districts. */
+  avenueEvery: 8,
+  avenueWidth: 2,
+  /** Base green chance; each sector (commercial / residential / plaza / park) scales it. */
   greenChance: 0.2,
   /** Cells further than this from the track are thinned out to save triangles. */
   falloffStart: 96,

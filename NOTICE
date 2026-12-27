@@ -39,13 +39,28 @@ Mogdo Track / মুগ্ধ ট্র্যাক
 Copyright (c) 2026 Soriful Islam Mogdo / Mogdo Studio
 License: MIT License
 
-Changes and additions made for Mogdo Track:
+Changes and additions made for Mogdo Track (মুগ্ধ ট্র্যাক) by
+Soriful Islam Mogdo / Mogdo Studio (মুগ্ধ স্টুডিও):
   - Project rebranding (Mogdo Track / মুগ্ধ ট্র্যাক), page metadata, start
-    screen branding, HUD brand label and README/NOTICE documentation.
-  - Netlify static-hosting baseline configuration (netlify.toml).
-  - Planned gameplay, controls, vehicle, audio, world and persistence
-    upgrades for browser play (see README.md for the feature plan).
+    screen branding, start-screen credit footer, HUD brand label and
+    README / NOTICE / CREDITS documentation.
+  - Cloudflare Pages (primary) and Netlify static-hosting baselines.
+  - Bangla-first UI, vehicle picker, touch controls, settings, HUD, toasts,
+    trip summary, records and score persistence (mogdotrack.* keys).
+  - Vehicle physics tuning, speed-sensitive handling and guardrail sliding.
+  - City circuit, country track, Free Roam and Stop-to-Stop Bus route.
+  - Multi-sector city with four-lane avenues, districts (commercial,
+    residential, plaza, park), bus lay-bys, streetlights and props.
+  - Open avenue gates in the main loop guardrail and city exploration.
+  - Elevated hill branch and outer mountain loop with checkpoints.
+  - AI traffic with lanes, rail containment, lap counting and speed tiers.
+  - Coin arcs, combos, pickups, checkpoint, near-miss, evade and race points.
+  - Wanted / star system, police cruisers, sirens, escape timer and bust reset.
+  - Chase / Weaving Rush arcade mode with boost and shield pickups.
+  - Day / night cycle, rain, low-end mode, WebGL fallback and adaptive DPR.
+
+Credits summary is in CREDITS.md.
 
 These changes are released under the MIT License. No Apache-2.0 or other
-license is added, and no dual-licensing is applied. See LICENSE for the full
-MIT terms.
+license is added, and no dual-licensing is applied. The original upstream
+MIT LICENSE text is kept intact. See LICENSE for the full MIT terms.
