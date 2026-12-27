@@ -453,25 +453,12 @@ export function addTrackMesh(scene, curve, materials) {
 export function addCheckpointGates(scene, materials, spec) {
   const group = new THREE.Group();
   group.name = 'checkpoint-gates';
-  const posts = [];
-  const beams = [];
+  // No cross barriers/beams: keep only invisible checkpoint points for timing.
   const points = [];
   const tangent = new THREE.Vector3();
-  const roadHalf = TRACK.trackWidth * 0.5;
-  const railOffset = roadHalf + TRACK.railGap;
   for (const fraction of spec.fractions) {
     const f = frameAt(spec.curve, fraction, tangent);
-    const half = roadHalf + TRACK.railGap + 0.45;
-    const rotY = Math.atan2(f.tx, f.tz);
-    for (const side of [-1, 1]) {
-      posts.push({ x: f.x + f.nx * side * half, y: (f.y || 0) + 2.2, z: f.z + f.nz * side * half, rotationY: rotY });
-    }
-    beams.push({ x: f.x, y: (f.y || 0) + 4.4, z: f.z, rotationY: rotY, scale: { x: spec.width + 1.1, y: 1, z: 1 } });
     points.push({ x: f.x, y: f.y || 0, z: f.z, route: spec.name });
-  }
-  if (posts.length) {
-    group.add(buildInstances(new THREE.BoxGeometry(0.34, 4.4, 0.34), materials.post, posts, { name: 'checkpoint-posts' }));
-    group.add(buildInstances(new THREE.BoxGeometry(1, 0.36, 0.36), materials.marker, beams, { name: 'checkpoint-beams' }));
   }
   scene.add(group);
   return { group, points };
