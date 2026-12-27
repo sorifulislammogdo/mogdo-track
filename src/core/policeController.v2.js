@@ -176,5 +176,3 @@ export function createPoliceController({
     cars: states.map((s) => s.car),
   };
 }
-
-import { createResult } from './trackPath.js';
