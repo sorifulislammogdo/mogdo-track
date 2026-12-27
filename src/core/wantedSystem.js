@@ -143,6 +143,9 @@ export function createWantedSystem(options = {}) {
     const cs = Math.abs(Number(closingSpeed) || 0);
     if (cs <= rules.tapSpeed) return false;
     const ps = Math.abs(Number(playerSpeed) || 0);
+    // A stationary or nearly stationary player never raises heat from being run into
+    // by another vehicle; only the player actually striking others counts as a rule break.
+    if (ps < 1.0) return false;
     const isHard = cs >= rules.hardHitSpeed;
 
     // Clear ram timestamps older than the window so only recent repeats count.
