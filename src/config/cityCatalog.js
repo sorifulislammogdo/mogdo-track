@@ -105,9 +105,9 @@ export const FREEROAM_LAYOUT = {
 };
 
 export const CITY_LAYOUT = {
-  /** Half-extent of the grid search area around the marathon loop. */
-  radiusX: 760,
-  radiusZ: 600,
+  /** Half-extent of the grid search area around the marathon loop (loop is ±820 x, -530..590 z). */
+  radiusX: 1040,
+  radiusZ: 800,
   /** Centre of the city grid. */
   centerZ: 30,
   /** Nothing at all within this distance of the centre line (shoulder ends at 17, tile half-diagonal 5.66). */
@@ -115,7 +115,7 @@ export const CITY_LAYOUT = {
   /** Pavement ring between `trackClear` and here; blocks start beyond it. */
   sidewalk: 30,
   /** City tiles exist ONLY along these arc-fraction ranges (the City zone + City return). */
-  cityRanges: [[0.88, 1.0], [0.0, 0.24]],
+  cityRanges: [[0.88, 1.0], [0.0, 0.245]],
   /** No city tiles further than this from the city-zone centre line, thinned from cityFalloffStart. */
   cityMaxDistance: 128,
   cityFalloffStart: 72,

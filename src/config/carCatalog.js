@@ -117,22 +117,58 @@ export const PLAYABLE_CARS = [
     id: 'motorcycle',
     name: 'Motorcycle',
     klass: 'Sport',
-    modelId: 'kart-oozi', // Uses kart model as placeholder (no motorcycle model in Kenney kit)
+    // Procedural bike model built in Vehicle.js (the Kenney car kit has no bike).
+    procedural: 'motorcycle',
+    previewId: 'kart-oozi',
     bodyLength: 2.0,
-    geometry: { wheelBase: 1.4, trackWidth: 0.8, cgHeight: 0.4 },
+    geometry: { wheelBase: 1.36, trackWidth: 0.22, cgHeight: 0.52 },
     seats: 1,
     dynamics: {
-      maxSpeed: 34, reverseSpeed: 4, accelRate: 24, brakeRate: 28, engineBrake: 5.4,
-      handbrakeRate: 35, maxSteerDeg: 48, steerSpeed: 4.2, gripLimit: 22, slipFactor: 0.18,
+      maxSpeed: 36, reverseSpeed: 4, accelRate: 26, brakeRate: 30, engineBrake: 5.4,
+      handbrakeRate: 38, maxSteerDeg: 44, steerSpeed: 4.4, gripLimit: 23, slipFactor: 0.16,
     },
     suspension: { spring: 50, travel: 0.04 },
-    // Motorcycle-specific: lean angle limits, camera framing
+    // Motorcycle-specific: lean angle limits and chase-camera framing.
     motorcycle: {
-      maxLeanAngle: 0.45, // radians (~26 degrees)
-      leanSpeedFactor: 0.6,
-      cameraHeight: 0.8,
-      cameraDistance: 2.8,
+      maxLeanAngle: 0.55, // radians (~31 degrees into a corner)
+      leanSpeedFactor: 0.7,
+      cameraHeight: 2.35,
+      cameraDistance: 5.4,
+      lookHeight: 1.05,
     },
+  },
+  {
+    id: 'ambulance',
+    name: 'Ambulance',
+    klass: 'Emergency',
+    bodyLength: 5.2,
+    seats: 6,
+    dynamics: { maxSpeed: 24, accelRate: 11.5, gripLimit: 14, maxSteerDeg: 30 },
+    suspension: { spring: 20, travel: 0.13 },
+  },
+  {
+    id: 'truck-flat',
+    name: 'Flatbed Truck',
+    klass: 'Utility',
+    bodyLength: 5.4,
+    dynamics: { maxSpeed: 20, accelRate: 9.5, gripLimit: 12.5, maxSteerDeg: 28 },
+    suspension: { spring: 18, travel: 0.14 },
+  },
+  {
+    id: 'delivery-flat',
+    name: 'Courier Van',
+    klass: 'Utility',
+    bodyLength: 4.8,
+    dynamics: { maxSpeed: 23, accelRate: 11.8, gripLimit: 15, maxSteerDeg: 31 },
+    suspension: { spring: 22, travel: 0.12 },
+  },
+  {
+    id: 'kart-oobi',
+    name: 'Kart Turbo',
+    klass: 'Kart',
+    bodyLength: 2.3,
+    dynamics: { maxSpeed: 22.5, accelRate: 18, gripLimit: 20, maxSteerDeg: 40, slipFactor: 0.24 },
+    suspension: { spring: 44, travel: 0.03 },
   },
   // Bus / coach presets for the stop-to-stop route: long wheelbase, heavy body,
   // slow steering, soft braking. They reuse existing Kenney kit models.
@@ -171,14 +207,30 @@ export const PLAYABLE_CARS = [
  * lead at part throttle while the faster player cars can pass them at full throttle.
  */
 export const RIVAL_CARS = [
-  { id: 'race', name: 'GT Racer', pace: 0.88, dynamics: { maxSpeed: 20, accelRate: 15 } },
-  { id: 'race-future', name: 'Concept X', pace: 0.9, dynamics: { maxSpeed: 19, accelRate: 15 } },
-  { id: 'hatchback-sports', name: 'Hot Hatch', pace: 0.84, dynamics: { maxSpeed: 18.5, accelRate: 13.5 } },
-  { id: 'taxi', name: 'Taxi', pace: 0.82, dynamics: { maxSpeed: 18, accelRate: 11.5 } },
-  { id: 'suv', name: 'SUV', pace: 0.8, dynamics: { maxSpeed: 17.5, accelRate: 10.5 } },
-  { id: 'delivery', name: 'Mini Bus', pace: 0.78, dynamics: { maxSpeed: 17, accelRate: 10 } },
-  { id: 'van', name: 'Van', pace: 0.76, dynamics: { maxSpeed: 16.5, accelRate: 9.5 } },
+  { id: 'race', name: 'GT Racer', pace: 0.9, dynamics: { maxSpeed: 20, accelRate: 15 } },
+  { id: 'race-future', name: 'Concept X', pace: 0.92, dynamics: { maxSpeed: 20.5, accelRate: 15.5 } },
+  { id: 'hatchback-sports', name: 'Hot Hatch', pace: 0.86, dynamics: { maxSpeed: 19, accelRate: 14 } },
+  { id: 'sedan-sports', name: 'Sport Sedan', pace: 0.85, dynamics: { maxSpeed: 19, accelRate: 13.5 } },
+  { id: 'kart-oozi', name: 'Kart Racer', pace: 0.88, dynamics: { maxSpeed: 18.5, accelRate: 15 } },
+  { id: 'taxi', name: 'City Taxi', pace: 0.79, dynamics: { maxSpeed: 17.5, accelRate: 11.5 } },
+  { id: 'suv', name: 'SUV', pace: 0.78, dynamics: { maxSpeed: 17, accelRate: 10.5 } },
+  { id: 'delivery', name: 'Mini Bus', pace: 0.77, dynamics: { maxSpeed: 17, accelRate: 10 } },
+  { id: 'van', name: 'Cargo Van', pace: 0.75, dynamics: { maxSpeed: 16.5, accelRate: 9.5 } },
+  { id: 'truck', name: 'Box Truck', pace: 0.72, dynamics: { maxSpeed: 16, accelRate: 9 } },
+  { id: 'truck-flat', name: 'Flatbed', pace: 0.74, dynamics: { maxSpeed: 16.2, accelRate: 9.2 } },
+  { id: 'firetruck', name: 'Fire Engine', pace: 0.7, dynamics: { maxSpeed: 15.8, accelRate: 8.6 } },
+  { id: 'ambulance', name: 'Ambulance', pace: 0.8, dynamics: { maxSpeed: 17.2, accelRate: 11 } },
+  { id: 'garbage-truck', name: 'City Bus', pace: 0.7, dynamics: { maxSpeed: 15.5, accelRate: 8.4 } },
+  { id: 'sedan', name: 'Sedan', pace: 0.82, dynamics: { maxSpeed: 17.8, accelRate: 12 } },
+  { id: 'suv-luxury', name: 'Lux SUV', pace: 0.81, dynamics: { maxSpeed: 17.6, accelRate: 11.5 } },
+  { id: 'race', name: 'GT Racer II', pace: 0.89, dynamics: { maxSpeed: 19.6, accelRate: 14.5 } },
+  { id: 'race-future', name: 'Concept X II', pace: 0.91, dynamics: { maxSpeed: 20, accelRate: 15 } },
+  { id: 'hatchback-sports', name: 'Hot Hatch II', pace: 0.84, dynamics: { maxSpeed: 18.4, accelRate: 13.5 } },
+  { id: 'taxi', name: 'Taxi II', pace: 0.77, dynamics: { maxSpeed: 17, accelRate: 11 } },
 ];
+
+/** Default active rivals on the circuit: 16 medium, 20 high, 12 on weak devices. */
+export const ACTIVE_VEHICLE_TARGET = { low: 12, medium: 16, high: 20 };
 
 /** Trackside props, also from the kit. `radius` drives collision. */
 export const PROP_KINDS = {
@@ -199,12 +251,17 @@ export function findPlayableCar(id) {
 /** Turns a catalog entry into a `mergeVehicleConfig` override object. */
 export function carConfigOverride(entry, extra = {}) {
   return {
-    model: { id: entry.modelId ?? entry.id, bodyLength: entry.bodyLength ?? 4.0 },
+    model: {
+      id: entry.modelId ?? entry.id,
+      bodyLength: entry.bodyLength ?? 4.0,
+      procedural: entry.procedural ?? null,
+    },
     geometry: { ...(entry.geometry || {}), ...(extra.geometry || {}) },
     dynamics: { ...(entry.dynamics || {}), ...(extra.dynamics || {}) },
     suspension: { ...(entry.suspension || {}), ...(extra.suspension || {}) },
     lights: { ...(entry.lights || {}), ...(extra.lights || {}) },
     effects: { ...(entry.effects || {}), ...(extra.effects || {}) },
+    motorcycle: entry.motorcycle ?? extra.motorcycle ?? null,
   };
 }
 

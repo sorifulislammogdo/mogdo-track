@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { createTrackCurve, TRACK, ZONE_FRACTIONS, clearanceAt, zoneNumberAt, zoneAt } from '../src/scene/track.js';
 import { addMarathonTerrain } from '../src/scene/terrain.js';
+import { addMountainProps, addBeachProps, addDesertProps, PROP_CORRIDOR } from '../src/scene/zoneProps.js';
 
 const curve = createTrackCurve();
 const L = curve.getLength();
@@ -29,7 +30,7 @@ const check = (ok, label) => {
 console.log('--- Circuit ---');
 console.log(`length: ${L.toFixed(1)} m, control points: ${curve.points.length}`);
 check(Math.abs(L - TRACK.totalLength) < 60, `spline length matches loop perimeter (${L.toFixed(0)} vs ${TRACK.totalLength.toFixed(0)} m)`);
-check(L > 3400, 'marathon-length lap (> 3.4 km)');
+check(L > 4800, 'larger marathon-length lap (> 4.8 km)');
 
 // Self-intersection / overlap: closest approach of non-adjacent parts of the loop.
 let minSep = Infinity;
@@ -86,15 +87,15 @@ check(maxGrade < 0.13, 'drivable grades (< 13%)');
 
 // Zone flow.
 console.log('--- Zones ---');
-const samples = [0.001, 0.12, 0.239, 0.241, 0.40, 0.50, 0.579, 0.581, 0.68, 0.769, 0.771, 0.83, 0.879, 0.881, 0.94, 0.999];
+const samples = [0.001, 0.12, 0.259, 0.261, 0.40, 0.50, 0.579, 0.581, 0.68, 0.769, 0.771, 0.83, 0.879, 0.881, 0.94, 0.999];
 for (const u of samples) {
   const p = curve.getPointAt(u);
   console.log(`u=${u.toFixed(3)}  ${zoneAt(u).padEnd(11)} zone=${zoneNumberAt(u)}  (${p.x.toFixed(0)}, ${p.y.toFixed(1)}, ${p.z.toFixed(0)})`);
 }
 check(zoneAt(TRACK.startU) === 'city' && zoneAt(TRACK.finishU) === 'city', 'start and finish sit in the City zone');
 check(zoneAt(0.999) === 'city-return' || zoneAt(0.999) === 'city', 'lap ends back in the City zone');
-check(zoneNumberAt(0.40) === 2 && zoneNumberAt(0.68) === 3 && zoneNumberAt(0.83) === 4, 'City → Mountain → River → Desert → City order');
-const peak = curve.getPointAt(0.545);
+check(zoneNumberAt(0.40) === 2 && zoneNumberAt(0.68) === 3 && zoneNumberAt(0.83) === 4, 'City → Mountain → Beach → Desert → City order');
+const peak = curve.getPointAt(0.53);
 check(peak.y > 50, `mountain crest high above the city (${peak.y.toFixed(1)} m)`);
 
 // Terrain clearance under and beside the road.
@@ -167,13 +168,69 @@ for (let i = 0; i < pos.count; i++) {
 console.log(`smallest mesh-vertex road-to-terrain margin within 26.5 m of centre line: ${shelfWorst.toFixed(2)} m at`, shelfAt);
 check(shelfWorst > 0.2, 'terrain mesh vertices within the shelf band are below the road');
 
-// Report mountain cut depth beside the high ridge.
-const ridgeU = 0.53;
+// Report mountain cut depth beside the mountain slope (u=0.40, right-hand climb).
+const ridgeU = 0.40;
 const rp = curve.getPointAt(ridgeU);
 curve.getTangentAt(ridgeU, tangent);
 // Outside of the clockwise loop is the -normal side, where the mountain rises.
 const sideOut = { x: rp.x + tangent.z * 70, z: rp.z - tangent.x * 70 };
-console.log(`mountain ridge at u=${ridgeU}: road y=${(rp.y || 0).toFixed(1)} m, terrain 70 m outside=${terrain.heightAt(sideOut.x, sideOut.z).toFixed(1)} m, 20 m inside=${terrain.heightAt(rp.x - tangent.z * 20, rp.z + tangent.x * 20).toFixed(1)} m`);
+const ridgeOut = terrain.heightAt(sideOut.x, sideOut.z);
+console.log(`mountain ridge at u=${ridgeU}: road y=${(rp.y || 0).toFixed(1)} m, terrain 70 m outside=${ridgeOut.toFixed(1)} m, 20 m inside=${terrain.heightAt(rp.x - tangent.z * 20, rp.z + tangent.x * 20).toFixed(1)} m`);
+check(ridgeOut > (rp.y || 0) + 15, 'mountain rises well above the ridge road 70 m outside');
+
+// ── Beach / sea: the water side of the Beach zone has sand then open water.
+console.log('--- Beach / coast ---');
+let seaDepth = Infinity;
+let sandFound = false;
+let sandMaxY = -Infinity;
+for (let i = 0; i < 120; i++) {
+  const u = 0.63 + (i / 120) * 0.13;
+  const p = curve.getPointAt(u);
+  curve.getTangentAt(u, tangent);
+  for (const d of [26, 34, 44, 56, 72]) {
+    const x = p.x + tangent.z * d; // outside (-normal) = (+tz, -tx)
+    const z = p.z - tangent.x * d;
+    const h = terrain.heightAt(x, z);
+    if (d >= 56) seaDepth = Math.min(seaDepth, h);
+    if (d <= 34 && h > 0.2 && h < 7) { sandFound = true; sandMaxY = Math.max(sandMaxY, h); }
+  }
+}
+console.log(`beach: dry sand above water near the shoulder = ${sandFound}, deepest sampled sea bed = ${seaDepth.toFixed(1)} m`);
+check(sandFound, 'dry sand shoreline exists beside the coastal highway');
+check(seaDepth < -0.65, 'sea basin drops below the water plane beside Beach zone');
+
+// ── Hard clearance corridors: every prop instance must sit outside the road/rails.
+console.log('--- Hard clearance corridor ---');
+const scene2 = new THREE.Scene();
+const terrain2 = addMarathonTerrain(scene2, curve, {}, true);
+const dummyMat = new THREE.MeshBasicMaterial();
+const propMaterials = new Proxy({}, { get: () => dummyMat });
+const propGroups = [];
+propGroups.push(addMountainProps(scene2, curve, propMaterials, L, terrain2, false));
+propGroups.push(addBeachProps(scene2, curve, propMaterials, L, terrain2, false));
+propGroups.push(addDesertProps(scene2, curve, propMaterials, L, terrain2, false));
+let propMinDistance = Infinity;
+let propCount = 0;
+const m4 = new THREE.Matrix4();
+const instPos = new THREE.Vector3();
+for (const group of propGroups) {
+  group.traverse((node) => {
+    if (!node.isInstancedMesh) return;
+    for (let i = 0; i < node.count; i++) {
+      node.getMatrixAt(i, m4);
+      instPos.setFromMatrixPosition(m4);
+      const near = terrain2.nearest(instPos.x, instPos.z);
+      propCount += 1;
+      if (near.distance < propMinDistance) propMinDistance = near.distance;
+    }
+  });
+}
+const lightOffset = TRACK.trackWidth * 0.5 + 2.5; // mirrors lights.js
+console.log(`props checked: ${propCount}, closest prop to centre line: ${propMinDistance.toFixed(1)} m`);
+check(propCount > 250, 'zone props are populated (instanced)');
+check(propMinDistance > TRACK.clearRadius + 1, `no prop inside the road / rail / shoulder corridor (min ${propMinDistance.toFixed(1)} m vs clear ${TRACK.clearRadius.toFixed(1)} m)`);
+check(PROP_CORRIDOR.PROP_MIN > PROP_CORRIDOR.SHOULDER_END + 4, 'prop corridor keeps a 5 m margin past the shoulder');
+check(lightOffset > TRACK.clearRadius, `street-light poles sit outside the guardrail (${lightOffset.toFixed(1)} m > ${TRACK.clearRadius.toFixed(1)} m)`);
 
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nALL CHECKS PASSED');
 process.exit(failures ? 1 : 0);

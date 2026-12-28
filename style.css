@@ -19,19 +19,32 @@
 
 html, body {
   margin: 0;
+  width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
 @supports (height: 100dvh) {
   html, body { height: 100dvh; }
 }
 
-canvas { display: block; width: 100%; height: 100%; }
+/* The canvas always fills the live viewport: no fixed aspect ratio, no portrait
+   lock. renderer.js keeps the drawing buffer, camera.aspect and DPR in sync on
+   resize, orientationchange and visualViewport changes. */
+canvas {
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
 
 /* The UI layer never eats pointer events; interactive children opt back in. */
 .ui {
@@ -501,8 +514,8 @@ kbd {
 /* ── Vehicle grid */
 .car-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+  gap: 6px;
   overflow-y: auto;
   padding: 2px 6px 2px 2px;
   min-height: 110px;
@@ -518,7 +531,7 @@ kbd {
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  padding: 6px 4px 5px;
+  padding: 5px 3px 4px;
   font: inherit;
   color: var(--text-dim);
   background: rgba(255, 255, 255, 0.035);
@@ -534,8 +547,8 @@ kbd {
   background: linear-gradient(180deg, rgba(109, 212, 255, 0.2), rgba(109, 212, 255, 0.05));
   box-shadow: 0 0 0 1px rgba(109, 212, 255, 0.45);
 }
-.car-card img { width: 56px; max-width: 100%; height: 56px; object-fit: contain; }
-.car-card span { font-size: 10px; font-weight: 600; text-align: center; line-height: 1.2; }
+.car-card img { width: 46px; max-width: 100%; height: 46px; object-fit: contain; }
+.car-card span { font-size: 9.5px; font-weight: 600; text-align: center; line-height: 1.15; }
 
 /* ── Footer */
 .start__foot {
@@ -568,6 +581,22 @@ kbd {
 .btn--primary:hover span { transform: translateX(3px); }
 .btn--primary:disabled { opacity: 0.55; cursor: progress; box-shadow: none; }
 .btn--primary:disabled span { display: none; }
+
+/* Wide windows: pack the 20-vehicle garage into two compact rows so the whole
+   lineup is visible without scrolling and never clips mid-row. */
+@media (min-width: 1080px) {
+  .car-grid { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; }
+  .car-card { padding: 3px 2px; }
+  .car-card img { width: 40px; height: 40px; }
+  .car-card span {
+    max-width: 100%;
+    font-size: 8.5px;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
 
 /* Short viewports (laptops, split screens): tighten everything that can give. */
 @media (max-height: 760px) {

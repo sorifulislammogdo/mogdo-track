@@ -1,5 +1,5 @@
 import { endFrame, pressedKeys, wasPressed } from './input.js';
-import { RIVAL_CARS, seatCountFor } from './config/carCatalog.js';
+import { RIVAL_CARS, ACTIVE_VEHICLE_TARGET, seatCountFor } from './config/carCatalog.js';
 import { TILE } from './config/cityCatalog.js';
 import { createAIRivalsController } from './core/aiRivalsController.v2.js';
 import { createAutopilotController } from './core/autopilotController.js';
@@ -10,7 +10,9 @@ import { createGhostReplayController } from './core/ghostReplayController.js';
 import { createLapController, formatLapTime } from './core/lapController.js';
 import { createMarathonRanking, formatMarathonTime, formatStars } from './core/marathonRanking.js';
 import { createMinimapController } from './core/minimapController.js';
-import { attachResizeHandler, createRenderer, setPixelRatioCap, getPixelRatioCap, LOW_END_DPR_CAP, loopGuard } from './core/renderer.js';
+import { attachResizeHandler, createRenderer, setPixelRatioCap, getPixelRatioCap, LOW_END_DPR_CAP, WEAK_DPR_CAP, loopGuard } from './core/renderer.js';
+import { createRainScheduler } from './core/rainScheduler.js';
+import { createVehicleCollisions } from './core/vehicleCollisions.js';
 import { createScoreboard, createCoinField as createCoinCore, createPickupField, COIN_POINTS, LAP_POINTS, WIN_POINTS, CHECKPOINT_POINTS, NEAR_MISS_POINTS, EVADE_POINTS, MAX_COIN_COMBO } from './core/coins.js';
 import { createCoinFieldVisual } from './scene/coinField.js';
 import { createPickupFieldVisual } from './scene/pickupField.js';
@@ -22,7 +24,7 @@ import { createWaypointDebugController } from './core/waypointDebugController.js
 import { createRouteController } from './core/routeController.js';
 import { createStandings } from './core/standings.js';
 import { clearModelCache } from './core/assetLoader.js';
-import { createSettings, isLowEndDevice, isTouchDevice } from './core/settings.js';
+import { createSettings, isLowEndDevice, isVeryWeakDevice, isTouchDevice } from './core/settings.js';
 import { createRecords } from './core/records.js';
 import { createScene, LIGHTING_PRESETS } from './scene/createScene.js';
 import { addRouteMarkers } from './scene/routeMarkers.js';
@@ -60,8 +62,13 @@ async function main() {
     return isLowEndDevice();
   }
 
+  function dprCapNow(low) {
+    if (!low) return 2;
+    return isVeryWeakDevice() ? WEAK_DPR_CAP : LOW_END_DPR_CAP;
+  }
+
   const startLowEnd = qualityIsLow();
-  const renderer = createRenderer(dom.canvas, { dprCap: startLowEnd ? LOW_END_DPR_CAP : 2, lowEnd: startLowEnd });
+  const renderer = createRenderer(dom.canvas, { dprCap: dprCapNow(startLowEnd), lowEnd: startLowEnd });
   const overlay = createStartOverlay(dom.start, { settings, records });
   window.MogdoBoot?.ready();
 
@@ -79,7 +86,10 @@ async function main() {
 
   window.MogdoBoot?.status('দুনিয়া তৈরি হচ্ছে… / Building the world…');
   await new Promise((resolve) => requestAnimationFrame(() => resolve()));
-  const rivalCount = startLowEnd ? Math.min(RIVAL_CARS.length, 4) : RIVAL_CARS.length;
+  // 12 active on weak devices, up to all 20 spawned on capable ones (density trims live).
+  const rivalCount = startLowEnd
+    ? Math.min(RIVAL_CARS.length, ACTIVE_VEHICLE_TARGET.low)
+    : RIVAL_CARS.length;
   const world = await createScene({ carId, rivalCount, scenario, lowEnd: startLowEnd });
   const { scene, camera, car, rivals } = world;
   renderer.toneMappingExposure = world.exposure();
@@ -138,6 +148,17 @@ async function main() {
   const tuning = createTuningPanel(car);
   const sound = createSoundController(car, { muted: settings.get('muted'), volume: settings.get('volume') });
 
+  // Solid vehicle-to-vehicle collisions: cars and bikes bump and deflect, no ghosting.
+  const vehicleCollisions = createVehicleCollisions({
+    car,
+    rivals: aiRivals.rivals,
+    isRivalActive: (index) => index < aiRivals.activeCount(),
+    onHit: ({ impact }) => {
+      sound.impact(Math.min(1, impact * 0.05));
+      vibrate(16);
+    },
+  });
+
   const collisions = createCollisionSystem(car, {
     propGroups: world.obstacles.propGroups,
     path: world.centerPath,
@@ -182,6 +203,9 @@ async function main() {
   let driveSeconds = 0;
   let lowEnd = qualityIsLow();
   let raining = false;
+  let rainForced = false;
+  // Dynamic random rain: auto = short showers every 22–55 s (never permanent).
+  const rainScheduler = createRainScheduler();
   let standingsVisible = false;
   let lastControlKeys = pressedKeys;
   let settingsPanel = null;
@@ -225,9 +249,26 @@ async function main() {
     }
   }
 
-  function applyWeather(announce = false) {
-    raining = settings.get('weather') === 'rain';
+  function setRainState(next) {
+    if (raining === next) return false;
+    raining = next;
     world.setRain?.(raining);
+    return true;
+  }
+
+  function applyWeather(announce = false) {
+    const setting = settings.get('weather');
+    const mode = setting === 'rain' ? 'on' : (setting === 'clear' ? 'off' : 'auto');
+    rainScheduler.configure(mode);
+    if (mode === 'on') {
+      setRainState(true);
+    } else if (mode === 'off') {
+      setRainState(false);
+    } else if (rainForced) {
+      // Leaving a forced shower for dynamic weather: stop it, the scheduler restarts.
+      setRainState(false);
+    }
+    rainForced = mode === 'on';
     if (announce) toast.show(t(raining ? 'toast.rainOn' : 'toast.rainOff'), '', 2200);
   }
 
@@ -247,7 +288,8 @@ async function main() {
     const value = settings.get('traffic');
     if (lowEnd) return 'low';
     if (isWeave) return 'high';
-    if (value === 'auto') return (isTouchDevice() || isLowEndDevice()) ? 'low' : 'medium';
+    // Auto: 16 active vehicles on touch, all 20 on desktop.
+    if (value === 'auto') return isTouchDevice() ? 'medium' : 'high';
     return value;
   }
 
@@ -257,7 +299,7 @@ async function main() {
 
   function applyQuality(announce = false) {
     lowEnd = qualityIsLow();
-    setPixelRatioCap(renderer, lowEnd ? LOW_END_DPR_CAP : 2);
+    setPixelRatioCap(renderer, dprCapNow(lowEnd));
     applyShadows(!lowEnd);
     applyTraffic();
     if (announce) toast.show(t(lowEnd ? 'toast.lowEndOn' : 'toast.lowEndOff'), '', 3000);
@@ -427,7 +469,7 @@ async function main() {
     shieldActive = false;
     combo = 0;
     weave.reset();
-    weave.reset();
+    standings.reset();
     checkpointTracker?.reset();
     odometer = 0;
     driveSeconds = 0;
@@ -483,6 +525,7 @@ async function main() {
       const controlKeys = autopilot.update(dt, pressedKeys);
       car.update(dt, controlKeys);
       aiRivals.update(dt);
+      vehicleCollisions.update(dt);
       collisions.update(dt);
       if (lap) lap.update(dt);
       if (marathon) marathon.update(dt);
@@ -587,6 +630,13 @@ async function main() {
       coinVisuals?.update(frameDt);
       pickupVisuals?.update(frameDt);
       collisions.updateProps(frameDt);
+      // Dynamic rain: auto mode starts/stops random showers (never permanently on).
+      rainScheduler.update(frameDt, (active, reason) => {
+        const changed = setRainState(active);
+        if (changed && reason === 'auto') {
+          toast.show(t(active ? 'toast.rainAutoStart' : 'toast.rainAutoStop'), '', 2400);
+        }
+      });
       world.updateWeather(frameDt, car.group.position);
       const cycleKey = world.updateDayCycle(frameDt);
       if (cycleKey) {
@@ -721,7 +771,7 @@ async function main() {
         adaptFrames = 0;
         if (runTime > 4 && !document.hidden && fps < 30) {
           const current = getPixelRatioCap(renderer);
-          const floor = lowEnd ? 0.85 : 1.0;
+          const floor = lowEnd ? (isVeryWeakDevice() ? 0.72 : 0.85) : 1.0;
           if (current > floor + 0.01) {
             setPixelRatioCap(renderer, Math.max(floor, current - 0.2));
           }
@@ -872,9 +922,9 @@ async function main() {
   window.addEventListener('beforeunload', cleanup);
   window.addEventListener('pagehide', cleanup);
 
-  window.__race = { world, loop, renderer, car, lap, perf, collisions, freeRoam, route, standings, aiRivals, coins, score, pickups, weave, checkpoints: checkpointTracker, playMode };
+  window.__race = { world, loop, renderer, car, lap, perf, collisions, vehicleCollisions, freeRoam, route, standings, aiRivals, coins, score, pickups, weave, checkpoints: checkpointTracker, playMode };
   window.__mogdo = {
-    settings, records, score, route, summary, settingsPanel, cameraController, applyLighting, applyQuality, touch, resetToTrack,
+    settings, records, score, route, summary, settingsPanel, cameraController, applyLighting, applyQuality, touch, resetToTrack, rainScheduler, vehicleCollisions,
     raceExtra: { comboTracker: () => combo, isShield: () => shieldActive, boostTime: () => boostTime },
   };
 }

@@ -5,6 +5,9 @@ import { createResult } from './trackPath.js';
  * along the shared loop. Every vehicle's distance is accumulated from its nearest
  * point on the path, relative to the player's start point, so a car that starts
  * across the finish line or wraps past it keeps counting forward instead of jumping.
+ *
+ * Allocation-free refresh: entry objects are created once and their distance /
+ * position fields are updated in place (20 rivals at 4 Hz).
  */
 export function createStandings({ path, aiRivals, car, updateHz = 4 }) {
   const playerResult = createResult();
@@ -22,7 +25,11 @@ export function createStandings({ path, aiRivals, car, updateHz = 4 }) {
     lastS: null,
     distance: 0,
     result: createResult(),
+    entry: { name: rival.displayName ?? 'AI', isPlayer: false, distance: 0, position: 0 },
   }));
+  const playerEntry = { name: null, isPlayer: true, distance: 0, position: 0 };
+  const pool = rivals.map((state) => state.entry);
+  pool.push(playerEntry);
 
   function gapAhead(from, to) {
     let delta = to - from;
@@ -44,7 +51,8 @@ export function createStandings({ path, aiRivals, car, updateHz = 4 }) {
       playerLastS = near.s;
     }
 
-    const entries = [];
+    // Compact live entries in place, then sort the pool (entries has the active set).
+    let count = 0;
     for (const state of rivals) {
       if (!state.rival.group.visible) continue;
       const rp = state.rival.group.position;
@@ -53,11 +61,15 @@ export function createStandings({ path, aiRivals, car, updateHz = 4 }) {
       if (state.lastS === null) state.distance = gapAhead(playerStartS, rn.s);
       else state.distance += gapAhead(state.lastS, rn.s);
       state.lastS = rn.s;
-      entries.push({ name: state.rival.displayName ?? 'AI', isPlayer: false, distance: state.distance });
+      state.entry.distance = state.distance;
+      pool[count++] = state.entry;
     }
-    entries.push({ name: null, isPlayer: true, distance: playerDistance });
-    entries.sort((a, b) => b.distance - a.distance);
-    order = entries.map((entry, index) => ({ ...entry, position: index + 1 }));
+    playerEntry.distance = playerDistance;
+    pool[count++] = playerEntry;
+    pool.length = count;
+    pool.sort((a, b) => b.distance - a.distance);
+    for (let i = 0; i < count; i++) pool[i].position = i + 1;
+    order = pool;
     return order;
   }
 
@@ -69,9 +81,32 @@ export function createStandings({ path, aiRivals, car, updateHz = 4 }) {
     return true;
   }
 
+  /** Clears accumulated race distance (used when the player restarts the race). */
+  function reset() {
+    playerHint = -1;
+    playerStartS = null;
+    playerLastS = null;
+    playerDistance = 0;
+    timer = 0;
+    for (const state of rivals) {
+      state.hint = -1;
+      state.lastS = null;
+      state.distance = 0;
+      state.entry.distance = 0;
+      state.entry.position = 0;
+    }
+    playerEntry.distance = 0;
+    playerEntry.position = 0;
+    order = [];
+  }
+
   return {
     update,
+    reset,
     list: () => order,
-    playerPosition: () => order.find((entry) => entry.isPlayer)?.position ?? 0,
+    playerPosition: () => {
+      for (let i = 0; i < order.length; i++) if (order[i].isPlayer) return order[i].position;
+      return 0;
+    },
   };
 }

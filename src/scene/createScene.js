@@ -12,7 +12,7 @@ import { TRACK, addCheckpointGates, addGuardrails, addTrackMesh, createTrackCurv
 import { addWeatherEffects } from './weather.js';
 import { disposeObject3D } from '../core/disposal.js';
 import { addMarathonTerrain } from './terrain.js';
-import { addMountainProps, addRiverProps, addDesertProps } from './zoneProps.js';
+import { addMountainProps, addBeachProps, addDesertProps } from './zoneProps.js';
 
 export const LIGHTING_PRESETS = ['day', 'evening', 'night', 'loadshedding'];
 
@@ -279,7 +279,7 @@ function buildTrafficLoop(streetEvery, ringCells) {
   return { city, car, rivals, racingPath, loopWaypoints, weather, streetLights, updateShadowFocus };
 }
 
-export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 'city', lowEnd = false } = {}) {
+export async function createScene({ carId = 'sedan', rivalCount = 20, scenario = 'city', lowEnd = false } = {}) {
   const freeRoam = scenario === 'freeroam';
   const isCity = scenario === 'city' || freeRoam;
   const profiles = isCity ? CITY_PRESETS : COUNTRY_PRESETS;
@@ -342,7 +342,7 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
   addGuardrails(scene, curve, mainRoad.roadWidth, materials);
   const totalLength = curve.getLength();
   addMountainProps(scene, curve, materials, totalLength, terrain, lowEnd);
-  addRiverProps(scene, curve, materials, totalLength, terrain, lowEnd);
+  addBeachProps(scene, curve, materials, totalLength, terrain, lowEnd);
   addDesertProps(scene, curve, materials, totalLength, terrain, lowEnd);
 
   // Checkpoint gates evenly along the unified circuit (10 gates, every ~245 m).
@@ -357,7 +357,7 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
   });
 
   // Street lights along the circuit (scales with length).
-  const streetLightCount = lowEnd ? 70 : 140;
+  const streetLightCount = lowEnd ? 96 : 190;
   const streetLights = addStreetLights(scene, curve, mainRoad.roadWidth, materials, streetLightCount, terrain.surfaceAt);
 
   const centerPath = createTrackPath(sampleCenterline(curve, 256));
@@ -389,23 +389,27 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
     4,
     startPose.z - Math.cos(startPose.heading) * 9,
   );
+  // Allocation-free per frame: writes the sun and its target from the focus point.
   function updateShadowFocus(focus) {
-    const pos = focus.clone();
-    base.sun.position.set(pos.x + 24, 42, pos.z + 18);
-    base.sun.target.position.set(pos.x, 0, pos.z);
+    base.sun.position.set(focus.x + 24, 42, focus.z + 18);
+    base.sun.target.position.set(focus.x, 0, focus.z);
     base.sun.target.updateMatrixWorld();
   }
   updateShadowFocus(car.group.position);
 
-  // Rivals: two rows of four behind the player, 16 m apart, clear of lane 0.
-  const laneOffsets = [5.4, 2.7, -2.7, -5.4, 5.4, 2.7, -2.7, -5.4];
+  // Rivals: rows of four behind the player (15 m apart, clear of lane 0), up to 20 cars.
+  const laneOffsets = [5.4, 2.7, -2.7, -5.4];
   const gridRow = 15; // metres between rows
   const rivals = await Promise.all(
     RIVAL_CARS.slice(0, rivalCount).map(async (entry, i) => {
       const rowOffset = Math.floor(i / 4) * gridRow;
       const u = (TRACK.startU * totalLength - rowOffset) / totalLength;
       const pose = spawnPose(curve, ((u % 1) + 1) % 1, laneOffsets[i % laneOffsets.length]);
-      const rival = await Vehicle.create(new THREE.Vector3(pose.x, pose.y, pose.z), carConfigOverride(findPlayableCar(entry.id), { lights: { realtime: false }, effects: { exhaustParticles: 0 } }));
+      const rival = await Vehicle.create(new THREE.Vector3(pose.x, pose.y, pose.z), carConfigOverride(findPlayableCar(entry.id), {
+        dynamics: entry.dynamics,
+        lights: { realtime: false },
+        effects: { exhaustParticles: 0 },
+      }));
       rival.resetTo(pose.x, pose.z, pose.heading);
       rival.group.position.y = pose.y;
       rival.pace = entry.pace;

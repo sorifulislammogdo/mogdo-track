@@ -262,7 +262,9 @@ export function createHud(root) {
 export function createStandingsHud(root) {
   const list = root.querySelector('#standings-list');
   const rows = [];
-  for (let i = 0; i < 9; i++) {
+  // Up to 20 rivals: the board shows the top 8 and the player's own row.
+  const MAX_ROWS = 9;
+  for (let i = 0; i < MAX_ROWS; i++) {
     const li = document.createElement('li');
     li.className = 'standings__row';
     li.hidden = true;
@@ -275,10 +277,20 @@ export function createStandingsHud(root) {
     rows.push({ li, pos, name });
   }
 
+  const shown = [];
   function update(entries) {
+    // Build the visible slice: top 8, plus the player row if they are further down.
+    shown.length = 0;
+    let playerEntry = null;
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (entry.isPlayer) playerEntry = entry;
+      if (i < 8) shown.push(entry);
+    }
+    if (playerEntry && shown.length <= 8 && !shown.includes(playerEntry)) shown.push(playerEntry);
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
-      const entry = entries[i];
+      const entry = shown[i];
       if (!entry) {
         row.li.hidden = true;
         continue;

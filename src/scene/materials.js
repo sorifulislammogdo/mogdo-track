@@ -34,7 +34,7 @@ export function createSceneMaterials() {
     }),
     rock: new THREE.MeshStandardMaterial({ color: 0x6b6b6b, roughness: 0.92, metalness: 0.05 }),
     terrain: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0 }),
-    water: new THREE.MeshStandardMaterial({ color: 0x2a6b86, roughness: 0.22, metalness: 0.3 }),
+    water: new THREE.MeshStandardMaterial({ color: 0x2f7fa2, roughness: 0.16, metalness: 0.35 }),
   };
 
   /**
@@ -44,8 +44,11 @@ export function createSceneMaterials() {
   let wet = false;
 
   function applyWetness() {
-    materials.road.roughness = wet ? 0.16 : 0.62;
-    materials.road.metalness = wet ? 0.34 : 0.04;
+    // Wet tarmac is glossier and a little darker, so rain reads as a sheen under
+    // the headlights and sky instead of just a particle overlay.
+    materials.road.roughness = wet ? 0.14 : 0.62;
+    materials.road.metalness = wet ? 0.38 : 0.04;
+    materials.water.roughness = wet ? 0.1 : 0.16;
     materials.cityGround.roughness = wet ? 0.48 : 0.9;
     materials.cityGround.metalness = wet ? 0.16 : 0;
     materials.dash.roughness = wet ? 0.2 : 0.4;

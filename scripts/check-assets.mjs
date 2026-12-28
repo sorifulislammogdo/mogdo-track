@@ -27,9 +27,9 @@ const check = (relative, label) => {
 };
 
 for (const car of PLAYABLE_CARS) {
-  const modelId = car.modelId ?? car.id;
-  check(modelPath(modelId), `playable model "${car.name}"`);
-  check(previewPath(modelId), `playable preview "${car.name}"`);
+  // Procedural vehicles (the motorcycle) have no GLB; their card uses previewId.
+  if (!car.procedural) check(modelPath(car.modelId ?? car.id), `playable model "${car.name}"`);
+  check(previewPath(car.previewId ?? car.modelId ?? car.id), `playable preview "${car.name}"`);
 }
 for (const rival of RIVAL_CARS) check(modelPath(rival.id), `rival model "${rival.name}"`);
 for (const prop of Object.values(PROP_KINDS)) check(modelPath(prop.id), `prop model "${prop.id}"`);

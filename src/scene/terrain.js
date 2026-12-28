@@ -40,27 +40,45 @@ function loopSignedDistance(x, z) {
   return Math.hypot(ox, oz) + Math.min(Math.max(ax, az), 0) - R;
 }
 
+/**
+ * Sea / beach basin mask (0 land .. 1 open water).
+ * The Beach zone runs along the top straight and the top-left corner, so the
+ * water lies north of the top straight and north-west of the corner; the
+ * mountain mass rises to the north-east of x ≈ 560 and stays dry.
+ */
+function seaMaskAt(x, z) {
+  const northSea = smooth((z - 560) / 80) * smooth((520 - x) / 300);
+  const westSea = smooth((-x - 800) / 160) * smooth((z - 120) / 260);
+  return Math.min(1, Math.max(northSea, westSea));
+}
+
 /** Natural landscape height without the road cut. */
 function naturalHeight(x, z) {
-  // Mountain mass outside the north and east sides of the loop.
   const outside = smooth((loopSignedDistance(x, z) + 90) / 90);
+  const sea = seaMaskAt(x, z);
+  // Mountains are suppressed almost completely under the sea / beach shelf.
+  const land = 1 - 0.97 * sea;
+
   let h = 0;
-  h += gauss(x, z, 380, 620, 280, 180, 105);
-  h += gauss(x, z, 840, 40, 200, 280, 90);
-  h += gauss(x, z, 780, 380, 240, 240, 70);
-  h += gauss(x, z, 60, 700, 160, 160, 28);
+  // Mountain mass outside the north and east sides of the loop.
+  h += gauss(x, z, 520, 840, 310, 230, 128);
+  h += gauss(x, z, 1140, 60, 240, 380, 108);
+  h += gauss(x, z, 1060, 560, 300, 300, 90);
+  h += gauss(x, z, 40, 1000, 220, 200, 36);
   // A little ridge noise so the mountain silhouette is not perfectly smooth.
-  h += outside * (3.2 * Math.sin(x * 0.011 + 1.3) * Math.sin(z * 0.013 - 0.4) + 2.0 * Math.sin(x * 0.027 - z * 0.019));
-  h *= outside;
+  h += outside * (
+    3.6 * Math.sin(x * 0.009 + 1.3) * Math.sin(z * 0.011 - 0.4)
+    + 2.2 * Math.sin(x * 0.023 - z * 0.017)
+  );
+  h *= outside * land;
 
-  // Desert dunes on the south-west side.
-  const desertMask = smooth((-x - 330) / 160) * smooth((330 - z) / 160);
-  const dunes = 3.5 + 2.0 * Math.sin(x * 0.021 + z * 0.013) + 1.3 * Math.sin(x * 0.043 - z * 0.031);
-  h += desertMask * (0.3 + 0.7 * outside) * dunes;
+  // Desert dunes on the lower-west side (outside the left straight).
+  const desertMask = smooth((-x - 640) / 190) * smooth((430 - z) / 200) * (1 - sea);
+  const dunes = 3.8 + 2.1 * Math.sin(x * 0.017 + z * 0.011) + 1.4 * Math.sin(x * 0.037 - z * 0.027);
+  h += desertMask * (0.35 + 0.65 * outside) * dunes;
 
-  // River / sea basin outside the north-west stretch (below the water plane).
-  const riverMask = smooth((z - 480) / 120) * smooth((120 - x) / 300);
-  h -= riverMask * 9.5;
+  // Sea basin: drops well below the water plane at y = -0.65.
+  h -= sea * 12.5;
   return h;
 }
 
@@ -147,8 +165,8 @@ export function addMarathonTerrain(scene, curve, materials, lowEnd = false) {
   }
 
   // ── Terrain mesh with vertex colours
-  const step = lowEnd ? 26 : 12.5;
-  const minX = -980, maxX = 980, minZ = -700, maxZ = 820;
+  const step = lowEnd ? 26 : 13;
+  const minX = -1400, maxX = 1400, minZ = -1000, maxZ = 1320;
   const cols = Math.round((maxX - minX) / step);
   const rows = Math.round((maxZ - minZ) / step);
   const vertCount = (cols + 1) * (rows + 1);
@@ -164,8 +182,9 @@ export function addMarathonTerrain(scene, curve, materials, lowEnd = false) {
       const t = Math.min(1, Math.max(0, (h - 30) / 34));
       out.setHex(0x4f6d3a).lerp(rock, t);
     } else if (zone === 3) {
-      if (h < 0.9) out.setHex(0xb7a87f);
-      else out.setHex(0x4c6c3b);
+      if (h < -0.4) out.setHex(0x8a7a5c);          // wet sand / seabed
+      else if (h < 7.5) out.setHex(0xe0c894);      // beach sand
+      else out.setHex(0x56773f);                   // coastal bluff grass
     } else if (zone === 4) {
       const v = 0.5 + 0.5 * Math.sin(x * 0.11 + z * 0.07);
       out.setHex(0xc9a968).lerp(duneLight, v * 0.35);
@@ -216,16 +235,16 @@ export function addMarathonTerrain(scene, curve, materials, lowEnd = false) {
 
   // Water plane: only visible where the basin drops below it.
   const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(2600, 2400, 1, 1),
+    new THREE.PlaneGeometry(4200, 3600, 1, 1),
     materials.water ?? materials.grassOuter
   );
   water.name = 'water';
   water.rotation.x = -Math.PI / 2;
-  water.position.set(0, -0.65, 50);
+  water.position.set(0, -0.65, 150);
   water.receiveShadow = false;
   water.matrixAutoUpdate = false;
   water.updateMatrix();
   scene.add(water);
 
-  return { heightAt, surfaceAt, nearest, field, mesh, water, total };
+  return { heightAt, surfaceAt, nearest, field, mesh, water, total, seaMaskAt };
 }

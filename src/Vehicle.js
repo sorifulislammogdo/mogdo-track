@@ -37,6 +37,41 @@ function getFallbackWheelGeometry() {
 let fallbackWheelMaterial = null;
 let fallbackBodyMaterial = null;
 
+// ─── Shared procedural motorcycle kit (one set for every bike ever created) ──
+let motoKit = null;
+function getMotoKit() {
+  if (motoKit) return motoKit;
+  const mat = (opts) => new THREE.MeshStandardMaterial(opts);
+  const wheelGeom = new THREE.CylinderGeometry(0.31, 0.31, 0.13, 14);
+  wheelGeom.rotateZ(Math.PI / 2);
+  const hubGeom = new THREE.CylinderGeometry(0.12, 0.12, 0.15, 8);
+  hubGeom.rotateZ(Math.PI / 2);
+  const cyl = (r0, r1, h, seg) => new THREE.CylinderGeometry(r0, r1, h, seg);
+  motoKit = {
+    wheelGeom, hubGeom,
+    geometries: {
+      tank: new THREE.SphereGeometry(0.2, 10, 8),
+      seat: new THREE.BoxGeometry(0.28, 0.1, 0.52),
+      engine: new THREE.BoxGeometry(0.34, 0.34, 0.42),
+      spine: new THREE.BoxGeometry(0.1, 0.12, 1.25),
+      fork: cyl(0.028, 0.028, 0.86, 6),
+      handlebar: cyl(0.022, 0.022, 0.62, 6),
+      exhaust: cyl(0.055, 0.07, 0.95, 7),
+      tail: new THREE.BoxGeometry(0.2, 0.1, 0.34),
+      fender: new THREE.BoxGeometry(0.16, 0.04, 0.42),
+      windscreen: new THREE.BoxGeometry(0.3, 0.24, 0.03),
+    },
+    materials: {
+      body: mat({ color: 0xd23b2f, roughness: 0.32, metalness: 0.35 }),
+      dark: mat({ color: 0x1b1d21, roughness: 0.7, metalness: 0.2 }),
+      metal: mat({ color: 0x9aa3ad, roughness: 0.3, metalness: 0.75 }),
+      tyre: mat({ color: 0x101114, roughness: 0.85, metalness: 0.05 }),
+      glass: mat({ color: 0xaee2ff, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.6 }),
+    },
+  };
+  return motoKit;
+}
+
 // Scratch objects: the physics step must not allocate.
 const _v3a = new THREE.Vector3();
 const _v3b = new THREE.Vector3();
@@ -102,12 +137,29 @@ export default class Vehicle {
     this._braking = false;
     this._handbraking = false;
 
-    // ── Scene graph
+    // ── Motorcycle traits (procedural bike: lean pivot, tighter corridor, camera)
+    this.isMotorcycle = model.procedural === 'motorcycle';
+    this.motorcycleTuning = this.isMotorcycle ? (this.config.motorcycle || {}) : null;
+    this.cameraTuning = this.isMotorcycle
+      ? {
+        distance: this.motorcycleTuning.cameraDistance ?? 5.4,
+        height: this.motorcycleTuning.cameraHeight ?? 2.35,
+        lookHeight: this.motorcycleTuning.lookHeight ?? 1.05,
+      }
+      : { distance: 7.2, height: 3.1, lookHeight: 1.35 };
+    /** Smallest corridor half-width used by the guardrail containment. */
+    this.corridorHalfMin = this.isMotorcycle ? 0.4 : 0.75;
+    this._lean = 0;
+
+    // ── Scene graph: group → leanPivot (bike lean) → bodyPivot (roll / pitch)
     this.group = new THREE.Group();
     this.group.name = `vehicle:${model.id}`;
     this.group.position.copy(position);
+    this.leanPivot = new THREE.Group();
+    this.group.add(this.leanPivot);
     this.bodyPivot = new THREE.Group(); // roll / pitch only
-    this.group.add(this.bodyPivot);
+    this.leanPivot.add(this.bodyPivot);
+    this._wheelRoot = this.isMotorcycle ? this.leanPivot : this.group;
 
     this._wheels = {};
     this._modelRoot = null;
@@ -149,6 +201,10 @@ export default class Vehicle {
   // ── Model ───────────────────────────────────────────────────────────────────
 
   async _loadModel() {
+    if (this.isMotorcycle) {
+      this._buildMotorcycleModel();
+      return this;
+    }
     const path = modelPath(this.config.model.id);
     try {
       const model = await loadModel(path);
@@ -160,6 +216,73 @@ export default class Vehicle {
       this._fitLampsToBounds(null);
     }
     return this;
+  }
+
+  /** Procedural motorcycle: tank, seat, engine, forks, bars, exhaust and two wheels. */
+  _buildMotorcycleModel() {
+    const kit = getMotoKit();
+    const g = kit.geometries;
+    const m = kit.materials;
+    const root = new THREE.Group();
+    root.name = 'motorcycle-body';
+
+    const part = (geom, mat, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(rx, ry, rz);
+      mesh.scale.set(sx, sy, sz);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      root.add(mesh);
+      return mesh;
+    };
+
+    part(g.spine, m.dark, 0, 0.66, -0.02);                      // frame spine
+    part(g.engine, m.metal, 0, 0.47, 0.02);                     // engine block
+    part(g.tank, m.body, 0, 0.8, 0.16, 0, 0, 0, 0.95, 0.78, 1.6); // fuel tank
+    part(g.seat, m.dark, 0, 0.9, -0.26);                        // seat
+    part(g.tail, m.body, 0, 0.88, -0.66, -0.18);                // tail unit
+    part(g.fork, m.metal, 0.09, 0.68, 0.56, 0.24);              // front fork L
+    part(g.fork, m.metal, -0.09, 0.68, 0.56, 0.24);             // front fork R
+    part(g.handlebar, m.dark, 0, 1.04, 0.5, 0, 0, Math.PI / 2); // handlebar
+    part(g.exhaust, m.metal, 0.19, 0.34, -0.24, Math.PI / 2);   // exhaust
+    part(g.fender, m.body, 0, 0.63, 0.66, -0.12);               // front fender
+    part(g.windscreen, m.glass, 0, 1.0, 0.6, -0.35);            // small cowl
+    this.bodyPivot.add(root);
+
+    const makeWheel = (key, x, z, steerable) => {
+      const pivot = new THREE.Group();
+      pivot.name = `wheel-${key}`;
+      pivot.position.set(x, 0.31, z);
+      this._wheelRoot.add(pivot);
+      const spinGroup = new THREE.Group();
+      pivot.add(spinGroup);
+      const tyre = new THREE.Mesh(kit.wheelGeom, m.tyre);
+      tyre.castShadow = true;
+      spinGroup.add(tyre);
+      const hub = new THREE.Mesh(kit.hubGeom, m.metal);
+      spinGroup.add(hub);
+      this._wheels[key] = { pivot, spinGroup, steerable, baseY: 0.31 };
+    };
+    // Front wheel steers as `fl`, rear wheel rolls as `rl` (suspension handles gaps).
+    makeWheel('fl', 0, 0.67, true);
+    makeWheel('rl', 0, -0.67, false);
+
+    this.wheelBase = 1.34;
+    this.trackWidth = 0.22;
+    this.wheelRadius = 0.31;
+    this.wheelWidth = 0.13;
+    this.bodyTop = 1.12;
+    this.bodyFront = 0.98;
+    this._lightFit = {
+      frontZ: 0.9, rearZ: -0.86,
+      frontLx: 0.1, rearLx: 0.1,
+      frontY: 0.9, rearY: 0.86,
+      topY: 1.12,
+    };
+    this._applyLampTransforms();
+    this._placeExhaustOrigin();
+    this.setLightSystemEnabled(this._lightSystemEnabled);
   }
 
   _installModel(model) {
@@ -253,7 +376,7 @@ export default class Vehicle {
       const pivot = new THREE.Group();
       pivot.name = `wheel-${key}`;
       pivot.position.set(avg(list, 'x'), avg(list, 'y'), avg(list, 'z'));
-      this.group.add(pivot);
+      this._wheelRoot.add(pivot);
 
       const spinGroup = new THREE.Group();
       pivot.add(spinGroup);
@@ -296,7 +419,7 @@ export default class Vehicle {
     for (const [key, [x, z]] of Object.entries(positions)) {
       const pivot = new THREE.Group();
       pivot.position.set(x, r, z);
-      this.group.add(pivot);
+      this._wheelRoot.add(pivot);
       const spinGroup = new THREE.Group();
       spinGroup.scale.set(this.wheelWidth, r, r);
       pivot.add(spinGroup);
@@ -741,7 +864,13 @@ export default class Vehicle {
       this.slipAngle = expLerp(this.slipAngle, 0, 0.1, dt);
       this.yawRate = 0;
       this._latAcc = 0;
-      this.bodyPivot.rotation.z = this._bodyRoll;
+      if (this.isMotorcycle) {
+        this._lean = expLerp(this._lean, 0, 0.1, dt);
+        this.leanPivot.rotation.z = this._lean;
+        this.bodyPivot.rotation.z = 0;
+      } else {
+        this.bodyPivot.rotation.z = this._bodyRoll;
+      }
       this.bodyPivot.rotation.x = this._bodyPitch;
       this.group.rotation.y = this.heading + this.slipAngle;
       return;
@@ -783,7 +912,19 @@ export default class Vehicle {
     const targetPitch = -(this._longAcc / 9.81) * 0.018;
     this._bodyRoll = expLerp(this._bodyRoll, targetRoll, 0.06, dt);
     this._bodyPitch = expLerp(this._bodyPitch, targetPitch, 0.07, dt);
-    this.bodyPivot.rotation.z = clampAbs(this._bodyRoll, 0.1);
+    if (this.isMotorcycle) {
+      // A bike leans into the corner about the tyre contact line; the car-style
+      // body roll is replaced by this lean, so bodyPivot.z stays at zero.
+      const tuning = this.motorcycleTuning || {};
+      const maxLean = tuning.maxLeanAngle ?? 0.55;
+      const leanScale = (tuning.leanSpeedFactor ?? 0.7) * 0.9;
+      const targetLean = clamp(-(this._latAcc / 9.81) * leanScale, -maxLean, maxLean);
+      this._lean = expLerp(this._lean, targetLean, 0.09, dt);
+      this.leanPivot.rotation.z = clampAbs(this._lean, maxLean);
+      this.bodyPivot.rotation.z = 0;
+    } else {
+      this.bodyPivot.rotation.z = clampAbs(this._bodyRoll, 0.1);
+    }
     this.bodyPivot.rotation.x = clampAbs(this._bodyPitch, 0.07);
   }
 
@@ -859,6 +1000,8 @@ export default class Vehicle {
     this._latAcc = 0;
     this._bodyRoll = 0;
     this._bodyPitch = 0;
+    this._lean = 0;
+    this.leanPivot.rotation.set(0, 0, 0);
     this.bodyPivot.rotation.set(0, 0, 0);
     for (const key in this._suspComp) {
       this._suspComp[key] = 0;

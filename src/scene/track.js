@@ -11,18 +11,20 @@ import { buildInstances } from '../core/instancing.js';
  * Catmull-Rom spline.
  *
  * Zone flow (clockwise, start/finish on the bottom city straight):
- *   Zone 1 City     0.00 → 0.24   urban straight, start/finish gate, first corner
- *   Zone 2 Mountain 0.24 → 0.58   long climb, ridge road on top, descent
- *   Zone 3 River    0.58 → 0.77   scenic highway next to water
+ *   Zone 1 City     0.00 → 0.26   urban straight, start/finish gate, first corner
+ *   Zone 2 Mountain 0.26 → 0.58   long climb, ridge road on top, descent
+ *   Zone 3 Beach    0.58 → 0.77   coastal highway beside sand, sea and barriers
  *   Zone 4 Desert   0.77 → 0.88   open desert highway, dunes and rocks
  *   Zone 1 City     0.88 → 1.00   city return corner + finish straight
  */
 
 const LOOP = {
-  halfX: 620,
-  halfZ: 430,
+  halfX: 820,
+  halfZ: 560,
   centerZ: 30,
-  radius: 190,
+  radius: 260,
+  /** Gentle S-bow on each straight (0 at the ends) so the straights flow, not boxy. */
+  sweep: 20,
   /** Arc-length shift so that u = 0 sits on the city straight, not in a corner. */
   originShift: 200,
   spacing: 26,
@@ -30,9 +32,9 @@ const LOOP = {
 
 /** Arc fraction zones: start/end are exact because control points are placed by arc length. */
 export const ZONE_FRACTIONS = [
-  { zone: 1, name: 'city',        start: 0.00, end: 0.24 },
-  { zone: 2, name: 'mountain',    start: 0.24, end: 0.58 },
-  { zone: 3, name: 'river',       start: 0.58, end: 0.77 },
+  { zone: 1, name: 'city',        start: 0.00, end: 0.26 },
+  { zone: 2, name: 'mountain',    start: 0.26, end: 0.58 },
+  { zone: 3, name: 'beach',       start: 0.58, end: 0.77 },
   { zone: 4, name: 'desert',      start: 0.77, end: 0.88 },
   { zone: 1, name: 'city-return', start: 0.88, end: 1.00 },
 ];
@@ -44,16 +46,16 @@ const ZONE_CLEARANCE = { 1: 0.4, 2: 1.8, 3: 1.2, 4: 0.8 };
 export const ZONE_THEME = {
   1: { clearance: ZONE_CLEARANCE[1], color: 0x51565a },
   2: { clearance: ZONE_CLEARANCE[2], color: 0x4d6a3b },
-  3: { clearance: ZONE_CLEARANCE[3], color: 0x49683a },
+  3: { clearance: ZONE_CLEARANCE[3], color: 0xdcc48f },
   4: { clearance: ZONE_CLEARANCE[4], color: 0xc2a163 },
 };
 
 /** Height profile keys along the lap (u, height in metres). Every key is a smooth crest/trough. */
 const ELEVATION_KEYS = [
-  [0.00, 0.0], [0.16, 0.4], [0.24, 1.0],
-  [0.30, 5.5], [0.38, 21], [0.45, 40], [0.50, 52], [0.545, 58], [0.58, 52],
-  [0.63, 38], [0.68, 23], [0.72, 12], [0.755, 6.0], [0.77, 4.0],
-  [0.80, 3.0], [0.83, 4.6], [0.86, 3.2], [0.88, 1.8],
+  [0.00, 0.0], [0.20, 0.12], [0.245, 0.25], [0.26, 1.2],
+  [0.31, 6.5], [0.36, 15], [0.41, 28], [0.45, 40], [0.48, 50], [0.50, 55], [0.53, 58],
+  [0.56, 46], [0.60, 32], [0.64, 18], [0.68, 9], [0.71, 6.0], [0.74, 5.2], [0.77, 4.6],
+  [0.80, 3.4], [0.83, 5.6], [0.86, 3.6], [0.88, 2.0],
   [0.92, 0.8], [0.96, 0.15], [1.00, 0.0],
 ];
 
@@ -95,31 +97,35 @@ const ST = (() => {
   };
 })();
 
+/** Smooth S-bow along a straight: 0 and flat at both ends (C¹ joins to the corners). */
+function bow(t) {
+  const s = Math.sin(Math.PI * t);
+  return LOOP.sweep * s * s * Math.sin(2 * Math.PI * t);
+}
+
 /** Point on the base loop at arc length s (0 = start of the bottom straight, going +x). */
 function loopPointAt(s) {
   const R = LOOP.radius;
-  const cx = LOOP.halfX - R;             // 430
-  const zBot = LOOP.centerZ - LOOP.halfZ; // -400
-  const zTop = LOOP.centerZ + LOOP.halfZ; // 460
-  const zLow = zBot + R;                  // -210
-  const zHigh = zTop - R;                 // 270
+  const cx = LOOP.halfX - R;             // 560
+  const zBot = LOOP.centerZ - LOOP.halfZ; // -530
+  const zTop = LOOP.centerZ + LOOP.halfZ; // 590
+  const zLow = zBot + R;                  // -270
+  const zHigh = zTop - R;                 // 330
   const { sx, sz, arc } = ST;
-  let x;
-  let z;
   let ss = s;
-  if (ss < sx) return { x: -cx + ss, z: zBot };
+  if (ss < sx) return { x: -cx + ss, z: zBot + bow(ss / sx) };
   ss -= sx;
   if (ss < arc) { const a = -Math.PI / 2 + ss / R; return { x: cx + R * Math.cos(a), z: zLow + R * Math.sin(a) }; }
   ss -= arc;
-  if (ss < sz) return { x: LOOP.halfX, z: zLow + ss };
+  if (ss < sz) return { x: LOOP.halfX + bow(ss / sz), z: zLow + ss };
   ss -= sz;
   if (ss < arc) { const a = ss / R; return { x: cx + R * Math.cos(a), z: zHigh + R * Math.sin(a) }; }
   ss -= arc;
-  if (ss < sx) return { x: cx - ss, z: zTop };
+  if (ss < sx) return { x: cx - ss, z: zTop - bow(ss / sx) };
   ss -= sx;
   if (ss < arc) { const a = Math.PI / 2 + ss / R; return { x: -cx + R * Math.cos(a), z: zHigh + R * Math.sin(a) }; }
   ss -= arc;
-  if (ss < sz) return { x: -LOOP.halfX, z: zHigh - ss };
+  if (ss < sz) return { x: -LOOP.halfX - bow(ss / sz), z: zHigh - ss };
   ss -= sz;
   const a = Math.PI + Math.min(ss, arc) / R;
   return { x: -cx + R * Math.cos(a), z: zLow + R * Math.sin(a) };
@@ -179,6 +185,8 @@ export const TRACK = {
 };
 
 TRACK.railOffset = TRACK.trackWidth * 0.5 + TRACK.railGap;
+/** Hard clearance radius: no pole, tree, rock, marker or prop may sit inside this. */
+TRACK.clearRadius = TRACK.railOffset + TRACK.railThickness * 0.5 + 1.0;
 
 export function zoneAt(u, _totalLength) {
   const f = Math.max(0, Math.min(1, u));

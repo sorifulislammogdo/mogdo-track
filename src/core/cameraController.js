@@ -67,6 +67,9 @@ export function createCameraController(camera, domElement, car) {
     const heading = car.heading;
     const sin = Math.sin(heading);
     const cos = Math.cos(heading);
+    // Cars use the default chase framing; the motorcycle brings its own closer,
+    // lower camera so the rider and the lean read clearly.
+    const framing = car.cameraTuning || { distance: 7.2, height: 3.1, lookHeight: 1.35 };
 
     if (mode === 'hood') {
       const forward = car.bodyFront * 0.62;
@@ -90,8 +93,8 @@ export function createCameraController(camera, domElement, car) {
     }
 
     // Chase: pulls back and lowers as speed rises for a sense of acceleration.
-    const distance = 7.2 + speedNorm * 2.6 + car.bodyLength * 0.25;
-    const height = 3.1 + speedNorm * 0.5;
+    const distance = framing.distance + speedNorm * 2.6 + car.bodyLength * 0.25;
+    const height = framing.height + speedNorm * 0.5;
     smoothed.lerp(target.position, 1 - Math.pow(0.0002, dt));
     desiredPos.set(
       smoothed.x - sin * distance,
@@ -101,7 +104,7 @@ export function createCameraController(camera, domElement, car) {
     camera.position.lerp(desiredPos, 1 - Math.pow(0.0005, dt));
     lookAt.set(
       target.position.x + sin * 6,
-      target.position.y + 1.35,
+      target.position.y + framing.lookHeight,
       target.position.z + cos * 6
     );
     camera.lookAt(lookAt);

@@ -49,6 +49,8 @@ export function addWeatherEffects(scene, config = {}) {
 
   // ── Rain streaks: short slanted lines falling around the player
   const rainCount = config.rainCount ?? 650;
+  /** Low-end devices use fewer streaks; the shader still draws the same buffer. */
+  const activeRainCount = rainCount;
   const rainArea = config.rainArea ?? 64;
   const rainHeight = config.rainHeight ?? 22;
   const rainPositions = new Float32Array(rainCount * 6);
@@ -82,11 +84,13 @@ export function addWeatherEffects(scene, config = {}) {
   rain.name = 'rain';
   rain.frustumCulled = false;
   rain.visible = false;
+  rainGeometry.setDrawRange(0, activeRainCount * 2);
   scene.add(rain);
 
   let time = 0;
   let darkMode = true;
   let raining = false;
+  let rainLevel = 0;
 
   function setDarkMode(next) {
     darkMode = !!next;
@@ -95,15 +99,20 @@ export function addWeatherEffects(scene, config = {}) {
   }
 
   function setRain(next) {
+    const was = raining;
     raining = !!next;
+    if (raining && !was) {
+      rainLevel = 0;
+      writeRain(0);
+    }
     rain.visible = raining;
-    if (raining) writeRain(0);
+    rainMaterial.opacity = raining ? 0.5 : 0;
   }
 
   const RAIN_SLANT = 0.16;
 
   function writeRain(dt) {
-    for (let i = 0; i < rainCount; i++) {
+    for (let i = 0; i < activeRainCount; i++) {
       if (dt > 0) {
         rainY[i] -= rainSpeed[i] * dt;
         rainX[i] -= rainSpeed[i] * RAIN_SLANT * dt;
@@ -140,7 +149,7 @@ export function addWeatherEffects(scene, config = {}) {
   function update(dt, focus) {
     time += dt;
 
-    // Dust / light snow drift (cheap; hidden when it would look odd in rain).
+    // Dust / light snow drift (cheap; hidden while it is raining).
     if (!raining) {
       const rise = darkMode ? 0.12 : 0.07;
       const sway = darkMode ? 0.05 : 0.03;
@@ -154,7 +163,10 @@ export function addWeatherEffects(scene, config = {}) {
     }
 
     if (!raining) return;
-    if (focus) rainCenter.set(focus.x, 0, focus.z);
+    // Fade the streaks in over ~0.8 s so a random shower starts gently.
+    rainLevel = Math.min(1, rainLevel + dt * 1.25);
+    rainMaterial.opacity = 0.5 * rainLevel;
+    if (focus) rainCenter.set(focus.x, (focus.y || 0), focus.z);
     writeRain(dt);
   }
 

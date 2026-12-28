@@ -62,6 +62,7 @@ export function createSettingsPanel({ settings, records, score, onAction = () =>
       <label class="settings__row" for="set-weather">
         <span data-i18n="set.weather"></span>
         <select id="set-weather" class="settings__select">
+          <option value="auto" data-i18n="set.weatherAuto"></option>
           <option value="clear" data-i18n="set.clear"></option>
           <option value="rain" data-i18n="set.rain"></option>
         </select>

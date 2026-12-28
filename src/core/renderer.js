@@ -8,6 +8,14 @@ const ratioCaps = new WeakMap();
 const MAX_DPR_CAP = 2;
 const DEFAULT_CAP = 2;
 export const LOW_END_DPR_CAP = 1.25;
+/** Very weak phones (2 GB RAM / 2 cores): keep the frame budget, not the pixels. */
+export const WEAK_DPR_CAP = 1.0;
+
+/** Chooses the DPR ceiling for the current quality tier and device class. */
+export function dprCapFor({ lowEnd = false, veryWeak = false } = {}) {
+  if (lowEnd) return veryWeak ? WEAK_DPR_CAP : LOW_END_DPR_CAP;
+  return DEFAULT_CAP;
+}
 
 function effectiveCap(renderer) {
   return ratioCaps.get(renderer) ?? DEFAULT_CAP;
@@ -74,6 +82,8 @@ export function createRenderer(canvas, options = {}) {
   }, false);
   canvas.addEventListener('webglcontextrestored', () => {
     loopGuard.contextLost = false;
+    // Three rebuilds its GL objects; ask the app to re-sync size / camera / shadows.
+    try { window.dispatchEvent(new Event('mogdo:contextrestored')); } catch { /* ignore */ }
   }, false);
 
   setPixelRatioCap(renderer, options.dprCap ?? DEFAULT_CAP);
@@ -109,28 +119,88 @@ export function getPixelRatioCap(renderer) {
   return effectiveCap(renderer);
 }
 
-export function resizeRenderer(renderer, camera) {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
-  camera.aspect = width / height;
-  camera.updateProjectionMatrix();
-  renderer.setPixelRatio(pixelRatio(renderer));
-  renderer.setSize(width, height, false);
+/** Live viewport size: visualViewport reflects orientation changes first on mobile. */
+function viewportSize() {
+  const vv = window.visualViewport;
+  const width = Math.max(1, Math.round(vv?.width || window.innerWidth || document.documentElement.clientWidth || 1));
+  const height = Math.max(1, Math.round(vv?.height || window.innerHeight || document.documentElement.clientHeight || 1));
+  return { width, height };
 }
 
-/** Debounced resize wiring; returns a disposer. */
+/**
+ * Fits the canvas and camera to the current viewport. There is NO fixed aspect or
+ * portrait lock: every aspect ratio (9:16, 16:9, tablets, ultrawide desktop) gets a
+ * matching perspective aspect, so the scene never stretches, squashes or flattens.
+ */
+export function resizeRenderer(renderer, camera, width, height) {
+  const w = width || viewportSize().width;
+  const h = height || viewportSize().height;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(pixelRatio(renderer));
+  renderer.setSize(w, h, false);
+  return { width: w, height: h };
+}
+
+/**
+ * Resize / orientation wiring; returns a disposer.
+ *
+ * `resize`, `orientationchange` and `visualViewport` all call `sync()` immediately
+ * (no waiting for a frame) and again on the next frame plus two short settle timers,
+ * because mobile browsers report stale innerWidth/Height right after a rotation.
+ */
 export function attachResizeHandler(renderer, getCamera) {
   let frame = 0;
-  const onResize = () => {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => {
-      const camera = getCamera();
-      if (camera) resizeRenderer(renderer, camera);
-    });
+  let settleA = 0;
+  let settleB = 0;
+  let lastKey = '';
+
+  const sync = (force = false) => {
+    const camera = getCamera();
+    if (!camera) return;
+    const { width, height } = viewportSize();
+    const key = `${width}x${height}`;
+    if (!force && key === lastKey && Math.abs(camera.aspect - width / height) < 1e-6) return;
+    lastKey = key;
+    resizeRenderer(renderer, camera, width, height);
   };
+
+  const onResize = () => {
+    sync();
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => sync(true));
+    clearTimeout(settleA);
+    clearTimeout(settleB);
+    settleA = setTimeout(() => sync(true), 120);
+    settleB = setTimeout(() => sync(true), 420);
+  };
+
+  const onRestored = () => {
+    lastKey = '';
+    sync(true);
+  };
+
   window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', onResize);
+  window.addEventListener('pageshow', onResize);
+  window.addEventListener('mogdo:contextrestored', onRestored);
+  document.addEventListener('visibilitychange', onResize);
+  window.visualViewport?.addEventListener('resize', onResize);
+  window.visualViewport?.addEventListener('scroll', onResize);
+  window.addEventListener('fullscreenchange', onResize);
+  sync(true);
+
   return () => {
     cancelAnimationFrame(frame);
+    clearTimeout(settleA);
+    clearTimeout(settleB);
     window.removeEventListener('resize', onResize);
+    window.removeEventListener('orientationchange', onResize);
+    window.removeEventListener('pageshow', onResize);
+    window.removeEventListener('mogdo:contextrestored', onRestored);
+    document.removeEventListener('visibilitychange', onResize);
+    window.visualViewport?.removeEventListener('resize', onResize);
+    window.visualViewport?.removeEventListener('scroll', onResize);
+    window.removeEventListener('fullscreenchange', onResize);
   };
 }

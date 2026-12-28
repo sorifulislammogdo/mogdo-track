@@ -16,7 +16,7 @@ export const SETTING_DEFAULTS = {
   quality: 'auto',        // auto | low | high
   traffic: 'auto',        // auto | low | medium | high
   lighting: 'auto',       // auto | day | evening | night | loadshedding
-  weather: 'clear',       // clear | rain
+  weather: 'auto',        // auto (random showers) | clear | rain
   touchControls: 'auto',  // auto | on | off
   playMode: 'free',       // free | route | weave
 };
@@ -26,7 +26,7 @@ const ALLOWED = {
   quality: ['auto', 'low', 'high'],
   traffic: ['auto', 'low', 'medium', 'high'],
   lighting: ['auto', 'day', 'evening', 'night', 'loadshedding'],
-  weather: ['clear', 'rain'],
+  weather: ['auto', 'clear', 'rain'],
   touchControls: ['auto', 'on', 'off'],
   playMode: ['free', 'route', 'weave'],
 };
@@ -110,6 +110,14 @@ export function isLowEndDevice() {
   if (memory !== undefined && memory <= 4) return true;
   if (cores <= 2) return true;
   return touch && cores <= 4;
+}
+
+/** Very weak phones (2 GB RAM, 2 cores): lower DPR ceiling and lighter effects. */
+export function isVeryWeakDevice() {
+  const memory = navigator.deviceMemory;
+  const cores = navigator.hardwareConcurrency || 8;
+  if (memory !== undefined && memory <= 2) return true;
+  return cores <= 2;
 }
 
 export function isTouchDevice() {

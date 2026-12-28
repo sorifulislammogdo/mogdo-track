@@ -13,7 +13,7 @@ const PAR_TIMES = {
   // Target times (in seconds) for each zone completion
   zone1: 120,   // City: 2 min
   zone2: 180,   // Mountain: 3 min
-  zone3: 150,   // River: 2.5 min
+  zone3: 150,   // Beach / Coast: 2.5 min
   zone4: 180,   // Desert: 3 min
   fullLap: 300, // Full marathon lap: 5 min target
 };
@@ -66,9 +66,15 @@ export function createMarathonRanking(options = {}) {
   let zoneTimes = data.zoneTimes ?? {};
   let zoneProgress = data.zoneProgress ?? {};
 
-  // Live position tracking (if path/aiRivals provided)
+  // Live position tracking (if path/aiRivals provided). Hints + result objects are
+  // allocated once; the position is refreshed at 4 Hz instead of every physics step.
   let playerPosition = 0;
-  let positionHistory = [];
+  let positionTimer = 0;
+  let playerHint = -1;
+  const playerResult = { s: 0, segment: -1 };
+  const rivalTrackers = aiRivals?.rivals
+    ? aiRivals.rivals.map(() => ({ hint: -1, result: { s: 0, segment: -1 } }))
+    : [];
 
   // Callbacks
   const onLapCompleteCb = onLapComplete ?? (() => {});
@@ -143,25 +149,27 @@ export function createMarathonRanking(options = {}) {
     currentLapTime += frameDt;
     totalRaceTime += frameDt;
 
-    // Update position if path/aiRivals available
+    // Position vs rivals at 4 Hz, allocation-free (persistent hints/results).
+    positionTimer += frameDt;
+    if (positionTimer < 0.25) return;
+    positionTimer = 0;
     if (path && aiRivals && car) {
-      // Use standings-like logic to compute position
       const pos = car.group.position;
-      const playerResult = { s: 0, distance: 0 };
-      // Simple distance-based position
-      let playerDist = 0;
       const half = path.totalLength * 0.5;
+      const playerNear = path.nearest(pos.x, pos.z, playerHint, playerResult);
+      playerHint = playerNear.segment;
+      const playerDist = playerNear.s;
 
-      // Get player progress
-      const playerNear = path.nearest(pos.x, pos.z, -1);
-      playerDist = playerNear.s;
-
-      // Compare with rivals
       let ahead = 1;
-      for (const rival of aiRivals.rivals) {
+      const rivals = aiRivals.rivals;
+      for (let i = 0; i < rivals.length; i++) {
+        const rival = rivals[i];
         if (!rival.group.visible) continue;
+        const tracker = rivalTrackers[i];
+        if (!tracker) continue;
         const rp = rival.group.position;
-        const rivalNear = path.nearest(rp.x, rp.z, -1);
+        const rivalNear = path.nearest(rp.x, rp.z, tracker.hint, tracker.result);
+        tracker.hint = rivalNear.segment;
         let delta = rivalNear.s - playerDist;
         if (delta > half) delta -= path.totalLength;
         if (delta < -half) delta += path.totalLength;

@@ -2,6 +2,7 @@ import { createPathDriver } from './pathDriver.js';
 import { createResult } from './trackPath.js';
 import { createPathContainment, bodyHalfWidth } from './collisionSystem.v2.js';
 import { TRACK } from '../scene/track.js';
+import { ACTIVE_VEHICLE_TARGET } from '../config/carCatalog.js';
 
 /** Racing lanes: two rows of four, 2.7 m apart and clear of lane 0. */
 const LANES_RACE = [5.4, 2.7, -2.7, -5.4, 5.4, 2.7, -2.7, -5.4];
@@ -10,8 +11,15 @@ const LANES_CRUISE = [3.4, -3.4, 3.4, -3.4, 3.4, -3.4, 3.4, -3.4];
 /** Weave lanes: all four lanes filled, so the stream is dense across the road. */
 const LANES_WEAVE = [5.4, 2.7, -2.7, -5.4, 5.4, 2.7, -2.7, -5.4];
 
-/** Traffic density -> number of active rivals (7-8 AI vehicles on the circuit). */
-export const TRAFFIC_COUNTS = { low: 5, medium: 7, high: 8 };
+/**
+ * Active on-track vehicles (AI racers + traffic): 12 / 16 / 20 so the circuit
+ * always feels alive (15–20 target on mid/high devices, trimmed for weak phones).
+ */
+export const TRAFFIC_COUNTS = { ...ACTIVE_VEHICLE_TARGET };
+
+/** Rivals further than this from the player (beyond the fog) update at 20 Hz. */
+const LOD_DISTANCE = 240;
+const LOD_EVERY = 3;
 
 /**
  * Speed tiers.
@@ -66,6 +74,8 @@ export function createAIRivalsController(rivals, path, playerCar = null, options
       distance: 0,
       laps: 0,
       laneThink: i * 0.07,
+      stuck: 0,
+      lodTick: i % LOD_EVERY,
     };
   });
 
@@ -85,7 +95,7 @@ export function createAIRivalsController(rivals, path, playerCar = null, options
       if (other === state || !other.active) continue;
       if (Math.abs(other.lane - lane) > 1.4) continue;
       const gap = gapAhead(state.s, other.s);
-      if (gap > -4 && gap < 11) return false;
+      if (gap > -5.5 && gap < 12) return false;
     }
     return true;
   }
@@ -140,6 +150,18 @@ export function createAIRivalsController(rivals, path, playerCar = null, options
 
     for (const state of states) {
       if (!state.active) continue;
+
+      // Off-screen / far-away throttle: rivals behind the fog skip two of every
+      // three physics steps, which keeps 20 cars cheap on weak phones. They are
+      // updated again as soon as they come within LOD_DISTANCE of the player.
+      if (playerS !== null) {
+        const far = Math.abs(gapAhead(playerS, state.s)) > LOD_DISTANCE;
+        if (far) {
+          state.lodTick = (state.lodTick + 1) % LOD_EVERY;
+          if (state.lodTick !== 0) continue;
+        }
+      }
+
       const keys = state.driver.update();
       const s = state.driver.arcLength();
 
@@ -216,6 +238,21 @@ export function createAIRivalsController(rivals, path, playerCar = null, options
       // Guardrail containment, same rule as the player: slide along, never clip out.
       if (state.containment) {
         state.containment.resolve(state.rival, bodyHalfWidth(state.rival));
+      }
+
+      // Recovery: a car wedged in a collision or stuck behind a pile-up gets a
+      // gentle lane pick and rolling start instead of freezing mid-road forever.
+      if (Math.abs(state.rival.speed) < 1.2) state.stuck += dt;
+      else state.stuck = 0;
+      if (state.stuck > 3.2) {
+        state.stuck = 0;
+        const spec = SPEED_TIERS[tier] ?? SPEED_TIERS.cruise;
+        const lanes = spec.lanes;
+        state.lane = lanes[state.index % lanes.length];
+        state.driver.setLane(state.lane);
+        state.driver.resetHint();
+        state.rival.speed = 4;
+        state.rival.steerInput = 0;
       }
     }
   }

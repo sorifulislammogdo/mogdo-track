@@ -50,6 +50,8 @@ export const vehicleConfig = {
     /** Exhaust particle count; 0 disables the system entirely. */
     exhaustParticles: 24,
   },
+  /** Motorcycle-only tuning (lean limit + chase-camera framing); null for cars. */
+  motorcycle: null,
 };
 
 const mergeGroup = (base, override) => ({ ...base, ...(override || {}) });
@@ -65,5 +67,6 @@ export function mergeVehicleConfig(base, override = {}) {
       tuning: mergeGroup(base.lights?.tuning, override.lights?.tuning),
     },
     effects: mergeGroup(base.effects, override.effects),
+    motorcycle: override.motorcycle ?? base.motorcycle ?? null,
   };
 }

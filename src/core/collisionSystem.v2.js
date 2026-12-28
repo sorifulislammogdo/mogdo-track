@@ -11,7 +11,8 @@ function shortestAngle(from, to) {
 }
 
 export function bodyHalfWidth(car) {
-  return clamp((car.collisionRadius || 1.6) * 0.55, 0.75, 1.45);
+  // Motorcycles set a smaller corridor minimum (0.4); cars keep the 0.75 floor.
+  return clamp((car.collisionRadius || 1.6) * 0.55, car.corridorHalfMin ?? 0.75, 1.45);
 }
 
 export function createPathContainment(path, corridor, options = {}) {

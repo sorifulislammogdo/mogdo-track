@@ -85,7 +85,7 @@ export function createStartOverlay(root, { settings, records } = {}) {
     card.title = `${entry.name} — ${t(`klass.${entry.klass}`)}`;
 
     const img = document.createElement('img');
-    img.src = previewPath(entry.modelId ?? entry.id);
+    img.src = previewPath(entry.previewId ?? entry.modelId ?? entry.id);
     img.alt = '';
     img.loading = 'lazy';
     img.decoding = 'async';
@@ -107,7 +107,7 @@ export function createStartOverlay(root, { settings, records } = {}) {
     for (const [carId, card] of cards) card.setAttribute('aria-checked', String(carId === id));
 
     const entry = PLAYABLE_CARS.find((c) => c.id === id);
-    showcase.image.src = previewPath((PLAYABLE_CARS.find((c) => c.id === id)?.modelId) ?? id);
+    showcase.image.src = previewPath(entry?.previewId ?? entry?.modelId ?? id);
     showcase.image.alt = entry.name;
     showcase.name.textContent = entry.name;
     showcase.klass.textContent = entry.seats
@@ -210,7 +210,13 @@ export function createStartOverlay(root, { settings, records } = {}) {
         button.disabled = true;
         hideError();
 
-        const paths = [selectedId, ...extraModelIds].map(modelPath);
+        // Procedural vehicles (the motorcycle) have no GLB to preload.
+        const modelIds = [selectedId, ...extraModelIds].map((id) => {
+          const entry = PLAYABLE_CARS.find((c) => c.id === id);
+          if (entry) return entry.procedural ? null : (entry.modelId ?? entry.id);
+          return id;
+        }).filter(Boolean);
+        const paths = modelIds.map(modelPath);
         if (scenario !== 'country') paths.push(...CITY_MODEL_IDS.map(cityModelPath));
 
         status.textContent = t('start.loading');

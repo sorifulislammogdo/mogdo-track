@@ -85,8 +85,10 @@ export function addStreetLights(scene, curve, roadWidth, materials, count = 16, 
     const nx = -tangent.z;
     const nz = tangent.x;
     const side = i % 2 === 0 ? 1 : -1;
-    const x = p.x + nx * side * (roadWidth * 0.5 + 1.7);
-    const z = p.z + nz * side * (roadWidth * 0.5 + 1.7);
+    // Outside the sealed guardrail (rail offset = half road + 0.7), never in a lane.
+    const lightOffset = roadWidth * 0.5 + 2.5;
+    const x = p.x + nx * side * lightOffset;
+    const z = p.z + nz * side * lightOffset;
     // Stand the pole on the actual shoulder surface, not at a fixed road height.
     const baseY = groundYAt ? groundYAt(x, z) : (p.y || 0);
     const y = baseY + 1.7;
