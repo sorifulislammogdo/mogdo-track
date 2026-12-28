@@ -122,6 +122,7 @@ const STRINGS = {
     'summary.distance': 'Distance', 'summary.passengers': 'Passengers carried', 'summary.damage': 'Damage',
     'summary.stops': 'Stops served', 'summary.bestFare': 'Best fare', 'summary.bestDistance': 'Best distance',
     'summary.record': 'New record!', 'summary.replay': 'Drive again', 'summary.menu': 'Main menu', 'summary.close': 'Close',
+    'summary.finishTitle': 'Race complete', 'summary.rank': 'Rank', 'summary.stars': 'Stars', 'summary.trophies': 'Trophies',
 
     'set.title': 'Settings', 'set.close': 'Close', 'set.language': 'Language', 'set.bangla': 'বাংলা (Bangla)', 'set.english': 'English',
     'set.sound': 'Sound', 'set.mute': 'Mute all audio', 'set.volume': 'Volume', 'set.vibration': 'Vibration on touch',
@@ -256,6 +257,7 @@ const STRINGS = {
     'summary.distance': 'দূরত্ব', 'summary.passengers': 'মোট যাত্রী', 'summary.damage': 'ক্ষতি',
     'summary.stops': 'স্টপ পরিবেশন', 'summary.bestFare': 'সেরা ভাড়া', 'summary.bestDistance': 'সেরা দূরত্ব',
     'summary.record': 'নতুন রেকর্ড!', 'summary.replay': 'আবার চালান', 'summary.menu': 'মূল মেনু', 'summary.close': 'বন্ধ করুন',
+    'summary.finishTitle': 'রেস সম্পন্ন', 'summary.rank': 'স্থান', 'summary.stars': 'স্টার', 'summary.trophies': 'ট্রফি',
 
     'set.title': 'সেটিংস', 'set.close': 'বন্ধ করুন', 'set.language': 'ভাষা', 'set.bangla': 'বাংলা', 'set.english': 'English',
     'set.sound': 'সাউন্ড', 'set.mute': 'সব সাউন্ড বন্ধ', 'set.volume': 'ভলিউম', 'set.vibration': 'ফোনে ভাইব্রেশন',

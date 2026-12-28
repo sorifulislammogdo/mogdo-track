@@ -24,9 +24,9 @@ export function createSummaryModal({ onReplay, onMenu } = {}) {
         <div id="summary-row-stops"><dt data-i18n="summary.stops"></dt><dd id="summary-stops"></dd></div>
         <div id="summary-row-damage"><dt data-i18n="summary.damage"></dt><dd id="summary-damage"></dd></div>
         <div id="summary-row-best"><dt data-i18n="summary.bestFare"></dt><dd id="summary-best"></dd></div>
-        <div id="summary-row-rank" hidden><dt>Rank</dt><dd id="summary-rank"></dd></div>
-        <div id="summary-row-stars" hidden><dt>Stars</dt><dd id="summary-stars"></dd></div>
-        <div id="summary-row-trophies" hidden><dt>Trophies</dt><dd id="summary-trophies"></dd></div>
+        <div id="summary-row-rank" hidden><dt data-i18n="summary.rank">Rank</dt><dd id="summary-rank"></dd></div>
+        <div id="summary-row-stars" hidden><dt data-i18n="summary.stars">Stars</dt><dd id="summary-stars"></dd></div>
+        <div id="summary-row-trophies" hidden><dt data-i18n="summary.trophies">Trophies</dt><dd id="summary-trophies"></dd></div>
       </dl>
       <div class="summary-card__actions">
         <button type="button" class="btn btn--primary" id="summary-replay" data-i18n="summary.replay"></button>
@@ -37,6 +37,7 @@ export function createSummaryModal({ onReplay, onMenu } = {}) {
   document.getElementById('ui').appendChild(root);
 
   const el = {
+    title: root.querySelector('#summary-title'),
     record: root.querySelector('#summary-record'),
     fare: root.querySelector('#summary-fare'),
     time: root.querySelector('#summary-time'),
@@ -105,6 +106,7 @@ export function createSummaryModal({ onReplay, onMenu } = {}) {
 
     applyI18n(root);
     if (isMarathon) {
+      if (el.title) el.title.textContent = t('summary.finishTitle');
       el.replay.textContent = 'Restart';
       el.menu.textContent = 'Next Challenge';
     }

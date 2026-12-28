@@ -1,160 +1,209 @@
 import * as THREE from 'three';
 import { buildInstances } from '../core/instancing.js';
-import { STOP_FRACTIONS } from '../core/routeController.js';
 
 /**
- * Marathon grand circuit — one continuous closed road through four connected zones:
- *   Zone 1 — City:     urban avenues, start/finish gate, streetlights, buildings.
- *   Zone 2 — Mountain: switchbacks, ridges, instanced trees/pines/rocks/cliffs, guardrails.
- *   Zone 3 — River:    highway alongside water, shoreline barriers, embankments, bridge.
- *   Zone 4 — Desert:   open highway, dunes, canyon/rock formations, arid roadside markers.
+ * Mogdo Track marathon circuit — ONE continuous closed road.
  *
- * One Catmull-Rom closed curve with heights built into the control points, so the whole
- * track is a single spline. Length ≈ 5.2 km → a normal full lap is 5–6+ min at typical
- * driving speeds.
+ * The centre line is a single rounded-rectangle (stadium) loop with four wide
+ * 190 m radius corners and four long straights. It is convex, so it can NEVER
+ * cross itself, overlap or form a shortcut / tangled loop. Control points are
+ * generated evenly along that loop (every ~26 m) and joined with one closed
+ * Catmull-Rom spline.
  *
- * Each control point is [x, z, y, zone] where zone is 1 (City), 2 (Mountain), 3 (River),
- * or 4 (Desert). The zone is used by createScene.js to place zone-appropriate props.
+ * Zone flow (clockwise, start/finish on the bottom city straight):
+ *   Zone 1 City     0.00 → 0.24   urban straight, start/finish gate, first corner
+ *   Zone 2 Mountain 0.24 → 0.58   long climb, ridge road on top, descent
+ *   Zone 3 River    0.58 → 0.77   scenic highway next to water
+ *   Zone 4 Desert   0.77 → 0.88   open desert highway, dunes and rocks
+ *   Zone 1 City     0.88 → 1.00   city return corner + finish straight
  */
 
-const CONTROL_POINTS = [
-  // ── Zone 1 — City (start/finish straight + urban avenues) ──────────────────────
-  // Start/finish gate sits at u≈0.006; the straight ahead of it is the finish line.
-  // City runs flat near y=0 with gentle avenue undulations.
-  [-120, -40, 0, 1], [-80, -40, 0, 1], [-30, -40, 0.6, 1], [20, -40, 0.8, 1],
-  [70, -40, 0.4, 1], [110, -40, 0, 1], [150, -40, 0.2, 1], [180, -40, 0, 1],
-  [210, -30, 0.6, 1], [240, -10, 1.0, 1], [260, 10, 1.2, 1], [270, 30, 0.8, 1],
-  [270, 60, 0.4, 1], [260, 90, 0.6, 1], [240, 120, 1.0, 1], [210, 145, 1.4, 1],
-  [180, 165, 1.6, 1], [150, 180, 1.4, 1], [120, 195, 1.0, 1], [90, 210, 0.8, 1],
-  [60, 225, 0.6, 1], [30, 240, 0.4, 1], [0, 255, 0.2, 1], [-30, 270, 0, 1],
-  [-60, 285, 0.2, 1], [-90, 295, 0.4, 1], [-120, 300, 0.6, 1], [-150, 298, 0.8, 1],
-  [-180, 290, 0.6, 1], [-200, 275, 0.4, 1], [-215, 255, 0.2, 1], [-220, 230, 0, 1],
+const LOOP = {
+  halfX: 620,
+  halfZ: 430,
+  centerZ: 30,
+  radius: 190,
+  /** Arc-length shift so that u = 0 sits on the city straight, not in a corner. */
+  originShift: 200,
+  spacing: 26,
+};
 
-  // ── Zone 2 — Mountain / Hill (climb out of city into switchbacks) ──────────────
-  // Climb begins here; elevation rises from ~0 to ~120 m across the mountain zone.
-  [-215, 200, 1.0, 2], [-200, 170, 2.4, 2], [-175, 140, 4.0, 2], [-145, 115, 6.0, 2],
-  [-110, 95, 8.0, 2], [-75, 80, 9.6, 2], [-40, 70, 10.8, 2], [0, 65, 11.6, 2],
-  [40, 62, 12.0, 2], [80, 60, 12.0, 2], [120, 60, 11.6, 2], [160, 62, 10.8, 2],
-  [200, 66, 9.6, 2], [235, 72, 8.0, 2], [265, 80, 6.0, 2], [290, 92, 4.0, 2],
-  [310, 108, 2.4, 2], [325, 128, 1.0, 2], [335, 150, 0.6, 2], [340, 175, 0.4, 2],
-  [340, 200, 0.2, 2], [335, 225, 0, 2],
-
-  // Ridge traverse — high elevation, winding along the ridge.
-  [330, 250, 1.0, 2], [320, 275, 2.4, 2], [305, 300, 4.0, 2], [285, 322, 6.0, 2],
-  [262, 340, 8.0, 2], [238, 355, 9.6, 2], [212, 368, 10.8, 2], [185, 378, 11.6, 2],
-  [158, 385, 12.0, 2], [132, 390, 12.0, 2], [108, 392, 11.6, 2], [86, 390, 10.8, 2],
-  [66, 385, 9.6, 2], [50, 376, 8.0, 2], [40, 362, 6.0, 2], [36, 345, 4.0, 2],
-  [38, 325, 2.4, 2], [46, 305, 1.0, 2], [60, 285, 0.6, 2], [80, 268, 0.4, 2],
-  [105, 252, 0.2, 2], [132, 240, 0, 2],
-
-  // Switchbacks — tight turns on the descent toward the river zone.
-  [160, 245, 1.0, 2], [185, 255, 2.4, 2], [205, 270, 4.0, 2], [218, 290, 6.0, 2],
-  [225, 312, 8.0, 2], [228, 335, 9.6, 2], [226, 355, 10.8, 2], [218, 372, 11.6, 2],
-  [205, 385, 12.0, 2], [188, 393, 11.6, 2], [170, 396, 10.8, 2], [152, 394, 9.6, 2],
-  [136, 386, 8.0, 2], [124, 372, 6.0, 2], [118, 354, 4.0, 2], [118, 332, 2.4, 2],
-  [124, 310, 1.0, 2], [136, 290, 0.6, 2], [154, 272, 0.4, 2], [176, 258, 0.2, 2],
-  [200, 248, 0, 2],
-
-  // ── Zone 3 — River / Coastal (highway alongside water) ─────────────────────────
-  // The track descends to near y=0 and follows a river/coastline eastward.
-  // Shoreline barriers and embankments run alongside the road.
-  [230, 250, 0.4, 3], [260, 255, 0.6, 3], [295, 262, 0.8, 3], [330, 270, 1.0, 3],
-  [365, 280, 1.2, 3], [400, 292, 1.0, 3], [432, 305, 0.8, 3], [460, 320, 0.6, 3],
-  [485, 338, 0.4, 3], [505, 358, 0.2, 3], [520, 380, 0, 3], [530, 405, 0.2, 3],
-  [535, 432, 0.4, 3], [534, 460, 0.6, 3], [528, 488, 0.8, 3], [518, 515, 1.0, 3],
-  [502, 540, 1.2, 3], [482, 562, 1.0, 3], [460, 580, 0.8, 3], [438, 595, 0.6, 3],
-  [416, 608, 0.4, 3], [395, 618, 0.2, 3], [376, 625, 0, 3],
-
-  // River bridge — the track crosses over the river on a bridge.
-  [360, 640, 1.0, 3], [348, 660, 2.4, 3], [340, 682, 4.0, 3], [336, 705, 5.6, 3],
-  [336, 730, 5.6, 3], [340, 752, 4.0, 3], [348, 772, 2.4, 3], [360, 788, 1.0, 3],
-  [376, 798, 0.2, 3], [395, 802, 0, 3],
-
-  // Coastal highway continues — shoreline barriers on the water side.
-  [420, 798, 0.2, 3], [448, 788, 0.4, 3], [472, 772, 0.6, 3], [492, 752, 0.8, 3],
-  [506, 730, 1.0, 3], [514, 705, 1.2, 3], [516, 678, 1.0, 3], [512, 650, 0.8, 3],
-  [504, 622, 0.6, 3], [492, 596, 0.4, 3], [476, 572, 0.2, 3], [458, 550, 0, 3],
-
-  // ── Zone 4 — Desert (open highway, dunes, canyon/rock formations) ──────────────
-  // The track leaves the coast and enters the desert, running through open terrain.
-  [435, 520, 0.4, 4], [408, 485, 0.8, 4], [378, 448, 1.2, 4], [348, 412, 1.4, 4],
-  [320, 378, 1.2, 4], [296, 348, 0.8, 4], [278, 322, 0.4, 4], [266, 298, 0.2, 4],
-  [260, 275, 0, 4], [258, 252, 0.2, 4], [262, 230, 0.4, 4], [272, 210, 0.6, 4],
-  [288, 192, 0.8, 4], [308, 178, 0.6, 4], [330, 168, 0.4, 4], [352, 162, 0.2, 4],
-  [372, 160, 0, 4], [390, 162, 0.2, 4], [405, 168, 0.4, 4], [416, 178, 0.6, 4],
-  [422, 192, 0.8, 4], [422, 210, 0.6, 4], [416, 230, 0.4, 4], [404, 252, 0.2, 4],
-  [388, 275, 0, 4], [370, 298, 0.2, 4], [352, 322, 0.4, 4], [336, 348, 0.6, 4],
-  [322, 378, 0.8, 4], [312, 412, 1.0, 4], [306, 448, 0.8, 4], [302, 485, 0.6, 4],
-  [300, 520, 0.4, 4], [300, 555, 0.2, 4], [302, 590, 0, 4],
-
-  // Desert canyon — winding through rock formations and dunes.
-  [310, 625, 1.0, 4], [325, 655, 2.0, 4], [345, 680, 3.0, 4], [368, 700, 3.6, 4],
-  [392, 715, 3.6, 4], [416, 725, 3.0, 4], [440, 730, 2.0, 4], [462, 730, 1.0, 4],
-  [482, 725, 0.6, 4], [498, 715, 0.4, 4], [510, 700, 0.2, 4], [518, 682, 0, 4],
-  [520, 660, 0.2, 4], [516, 638, 0.4, 4], [506, 618, 0.6, 4], [490, 600, 0.8, 4],
-  [470, 585, 0.6, 4], [448, 572, 0.4, 4], [425, 562, 0.2, 4], [402, 555, 0, 4],
-
-  // ── Return to Zone 1 — City (merge back into city start/finish straight) ───────
-  // Clean merge back into the city, descending/flattening to y=0.
-  [375, 540, 0.4, 1], [345, 518, 0.6, 1], [312, 492, 0.4, 1], [278, 462, 0.2, 1],
-  [242, 428, 0, 1], [205, 392, 0.2, 1], [168, 355, 0.4, 1], [132, 318, 0.2, 1],
-  [100, 282, 0, 1], [72, 250, 0.2, 1], [48, 222, 0.4, 1], [30, 198, 0.2, 1],
-  [18, 178, 0, 1], [12, 158, 0.2, 1], [12, 138, 0.4, 1], [18, 120, 0.2, 1],
-  [30, 105, 0, 1], [48, 92, 0.2, 1], [72, 82, 0.4, 1], [100, 76, 0.2, 1],
-  [128, 72, 0, 1], [152, 70, 0.2, 1], [172, 68, 0.4, 1], [186, 62, 0.2, 1],
-  [194, 50, 0, 1], [196, -50, 0, 1], [-120, -40, 0, 1]
-];
-
-/**
- * Zone boundaries (start arc fraction, end arc fraction) along the curve.
- * Used by createScene.js to place zone-appropriate props.
- */
+/** Arc fraction zones: start/end are exact because control points are placed by arc length. */
 export const ZONE_FRACTIONS = [
-  { zone: 1, name: 'city',        start: 0.000, end: 0.200 },
-  { zone: 2, name: 'mountain',   start: 0.200, end: 0.485 },
-  { zone: 3, name: 'river',      start: 0.485, end: 0.705 },
-  { zone: 4, name: 'desert',     start: 0.705, end: 0.920 },
-  { zone: 1, name: 'city-return', start: 0.920, end: 1.000 },
+  { zone: 1, name: 'city',        start: 0.00, end: 0.24 },
+  { zone: 2, name: 'mountain',    start: 0.24, end: 0.58 },
+  { zone: 3, name: 'river',       start: 0.58, end: 0.77 },
+  { zone: 4, name: 'desert',      start: 0.77, end: 0.88 },
+  { zone: 1, name: 'city-return', start: 0.88, end: 1.00 },
 ];
+
+/** Per-zone ground clearance: the carved terrain shelf sits this far below the road. */
+const ZONE_CLEARANCE = { 1: 0.4, 2: 1.8, 3: 1.2, 4: 0.8 };
+
+/** Per-zone terrain / shoulder tint. */
+export const ZONE_THEME = {
+  1: { clearance: ZONE_CLEARANCE[1], color: 0x51565a },
+  2: { clearance: ZONE_CLEARANCE[2], color: 0x4d6a3b },
+  3: { clearance: ZONE_CLEARANCE[3], color: 0x49683a },
+  4: { clearance: ZONE_CLEARANCE[4], color: 0xc2a163 },
+};
+
+/** Height profile keys along the lap (u, height in metres). Every key is a smooth crest/trough. */
+const ELEVATION_KEYS = [
+  [0.00, 0.0], [0.16, 0.4], [0.24, 1.0],
+  [0.30, 5.5], [0.38, 21], [0.45, 40], [0.50, 52], [0.545, 58], [0.58, 52],
+  [0.63, 38], [0.68, 23], [0.72, 12], [0.755, 6.0], [0.77, 4.0],
+  [0.80, 3.0], [0.83, 4.6], [0.86, 3.2], [0.88, 1.8],
+  [0.92, 0.8], [0.96, 0.15], [1.00, 0.0],
+];
+
+const smoothstep = (t) => {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+};
+
+function elevationAt(u) {
+  const f = Math.min(0.999999, Math.max(0, u));
+  for (let i = 0; i < ELEVATION_KEYS.length - 1; i++) {
+    const [u0, y0] = ELEVATION_KEYS[i];
+    const [u1, y1] = ELEVATION_KEYS[i + 1];
+    if (f >= u0 && f <= u1) {
+      const t = u1 > u0 ? (f - u0) / (u1 - u0) : 0;
+      return y0 + (y1 - y0) * smoothstep(t);
+    }
+  }
+  return 0;
+}
+
+/** Loop arc stations for the rounded-rectangle centre line. */
+const ST = (() => {
+  const R = LOOP.radius;
+  const sx = 2 * (LOOP.halfX - R); // 860 — bottom & top straights
+  const sz = 2 * (LOOP.halfZ - R); // 480 — right & left straights
+  const arc = Math.PI * 0.5 * R;   // ≈ 298.45 — one corner
+  return {
+    sx, sz, arc,
+    s0: 0,
+    s1: sx,
+    s2: sx + arc,
+    s3: sx + arc + sz,
+    s4: 2 * sx + arc + sz,
+    s5: 2 * sx + 2 * arc + sz,
+    s6: 2 * sx + 3 * arc + sz,
+    s7: 2 * sx + 3 * arc + 2 * sz,
+    length: 2 * sx + 2 * sz + 4 * arc,
+  };
+})();
+
+/** Point on the base loop at arc length s (0 = start of the bottom straight, going +x). */
+function loopPointAt(s) {
+  const R = LOOP.radius;
+  const cx = LOOP.halfX - R;             // 430
+  const zBot = LOOP.centerZ - LOOP.halfZ; // -400
+  const zTop = LOOP.centerZ + LOOP.halfZ; // 460
+  const zLow = zBot + R;                  // -210
+  const zHigh = zTop - R;                 // 270
+  const { sx, sz, arc } = ST;
+  let x;
+  let z;
+  let ss = s;
+  if (ss < sx) return { x: -cx + ss, z: zBot };
+  ss -= sx;
+  if (ss < arc) { const a = -Math.PI / 2 + ss / R; return { x: cx + R * Math.cos(a), z: zLow + R * Math.sin(a) }; }
+  ss -= arc;
+  if (ss < sz) return { x: LOOP.halfX, z: zLow + ss };
+  ss -= sz;
+  if (ss < arc) { const a = ss / R; return { x: cx + R * Math.cos(a), z: zHigh + R * Math.sin(a) }; }
+  ss -= arc;
+  if (ss < sx) return { x: cx - ss, z: zTop };
+  ss -= sx;
+  if (ss < arc) { const a = Math.PI / 2 + ss / R; return { x: -cx + R * Math.cos(a), z: zHigh + R * Math.sin(a) }; }
+  ss -= arc;
+  if (ss < sz) return { x: -LOOP.halfX, z: zHigh - ss };
+  ss -= sz;
+  const a = Math.PI + Math.min(ss, arc) / R;
+  return { x: -cx + R * Math.cos(a), z: zLow + R * Math.sin(a) };
+}
+
+/** Zone number (1 city, 2 mountain, 3 river, 4 desert) at arc fraction u. */
+export function zoneNumberAt(u) {
+  const f = ((u % 1) + 1) % 1;
+  for (const z of ZONE_FRACTIONS) {
+    if (f >= z.start && f < z.end) return z.zone;
+  }
+  return 1;
+}
+
+/** Ground clearance under the road at arc fraction u. */
+export function clearanceAt(u) {
+  return ZONE_CLEARANCE[zoneNumberAt(u)];
+}
+
+/**
+ * 1 inside the City zone (and its return), fading to 0 across the 2 % of the lap
+ * just outside it. Used to keep the land under the city grid flat.
+ */
+export function cityFactorAt(u) {
+  const f = ((u % 1) + 1) % 1;
+  const ramp = 0.02;
+  let factor = 0;
+  for (const z of ZONE_FRACTIONS) {
+    if (z.zone !== 1) continue;
+    if (f >= z.start && f <= z.end) { factor = 1; break; }
+    if (f > z.end && f < z.end + ramp) factor = Math.max(factor, 1 - (f - z.end) / ramp);
+    if (f < z.start && f > z.start - ramp) factor = Math.max(factor, 1 - (z.start - f) / ramp);
+  }
+  return factor;
+}
 
 /** Track geometry constants for the marathon circuit. */
 export const TRACK = {
-  centerZ: 0,
+  centerZ: LOOP.centerZ,
   /** Single road width for the whole unified circuit. */
   trackWidth: 15,
   railGap: 0.7,
   railHeight: 1.0,
   railThickness: 0.16,
-  shoulderWidth: 8.5,
+  shoulderWidth: 9.5,
   stopOpeningHalf: 7,
-  stopBayDepth: 3.6,
-  /** Arc fraction where the finish line sits (on the straight ahead of the start). */
+  stopBayDepth: 0,
+  /** Arc fraction where the finish line sits (on the city straight). */
   finishU: 0.012,
   /** Arc fraction where the player and grid start. */
   startU: 0.006,
+  /** Loop bounds (used by terrain / city placement). */
+  halfX: LOOP.halfX,
+  halfZ: LOOP.halfZ,
+  cornerRadius: LOOP.radius,
+  totalLength: ST.length,
 };
 
 TRACK.railOffset = TRACK.trackWidth * 0.5 + TRACK.railGap;
 
-/**
- * Returns the zone name for a given arc-length fraction along the curve.
- * Used by createScene.js to place zone-appropriate props.
- */
-export function zoneAt(u, totalLength) {
+export function zoneAt(u, _totalLength) {
   const f = Math.max(0, Math.min(1, u));
-  const arc = f * totalLength;
   for (const z of ZONE_FRACTIONS) {
-    const zs = z.start * totalLength;
-    const ze = z.end * totalLength;
-    if (arc >= zs && arc < ze) return z.name;
+    if (f >= z.start && f < z.end) return z.name;
   }
   return 'city';
 }
 
+function buildControlPoints() {
+  const L = ST.length;
+  const count = Math.round(L / LOOP.spacing);
+  const pts = [];
+  for (let k = 0; k < count; k++) {
+    const u = k / count;
+    const s = (u * L + LOOP.originShift) % L;
+    const p = loopPointAt(s);
+    pts.push(new THREE.Vector3(p.x, elevationAt(u), p.z));
+  }
+  return pts;
+}
+
 export function createTrackCurve() {
-  const points = CONTROL_POINTS.map(([x, z, y]) => new THREE.Vector3(x, y, z));
-  const curve = new THREE.CatmullRomCurve3(points, true, 'centripetal', 0.5);
-  curve.arcLengthDivisions = 3000;
+  const curve = new THREE.CatmullRomCurve3(buildControlPoints(), true, 'centripetal', 0.5);
+  curve.arcLengthDivisions = 4000;
   curve.updateArcLengths();
   return curve;
 }
@@ -168,9 +217,15 @@ export function sampleCenterline(curve, count = 256) {
   return out;
 }
 
+function frameAt(curve, u, tangent) {
+  const p = curve.getPointAt(u);
+  curve.getTangentAt(u, tangent);
+  return { x: p.x, y: p.y || 0, z: p.z, tx: tangent.x, tz: tangent.z, nx: -tangent.z, nz: tangent.x };
+}
+
 const KERB = {
   width: 0.6, height: 0.09,
-  cornerThreshold: 0.008, pad: 6, stripe: 1.0,
+  cornerThreshold: 0.003, pad: 6, stripe: 1.0,
 };
 
 function buildKerbPlacements(curve, roadWidth) {
@@ -262,68 +317,71 @@ function buildRibbonGeometry(curve, offsetA, offsetB, y, samples) {
   return geometry;
 }
 
-function frameAt(curve, u, tangent) {
-  const p = curve.getPointAt(u);
-  curve.getTangentAt(u, tangent);
-  return { x: p.x, y: p.y || 0, z: p.z, tx: tangent.x, tz: tangent.z, nx: -tangent.z, nz: tangent.x };
+/**
+ * Sloped shoulder skirt: inner edge at road level, outer edge meets the carved
+ * terrain shelf (roadY - zone clearance). This hides the shelf seam and gives
+ * each zone its own verge colour. Uses the shared vertex-colour terrain material.
+ */
+function buildShoulderGeometry(curve, inner, outer, samples) {
+  const count = Math.max(64, samples);
+  const positions = new Float32Array(count * 2 * 3);
+  const colors = new Float32Array(count * 2 * 3);
+  const indices = [];
+  const tangent = new THREE.Vector3();
+  const color = new THREE.Color();
+  for (let i = 0; i < count; i++) {
+    const u = i / count;
+    const f = frameAt(curve, u, tangent);
+    const clearance = clearanceAt(u);
+    const ax = f.x + f.nx * inner;
+    const az = f.z + f.nz * inner;
+    const bx = f.x + f.nx * outer;
+    const bz = f.z + f.nz * outer;
+    const ay = (f.y || 0) + 0.012;
+    const by = (f.y || 0) - clearance + 0.012;
+    const a = i * 6;
+    positions[a] = ax; positions[a + 1] = ay; positions[a + 2] = az;
+    positions[a + 3] = bx; positions[a + 4] = by; positions[a + 5] = bz;
+    color.setHex(ZONE_THEME[zoneNumberAt(u)].color);
+    colors[a] = color.r; colors[a + 1] = color.g; colors[a + 2] = color.b;
+    colors[a + 3] = color.r; colors[a + 4] = color.g; colors[a + 5] = color.b;
+    const j = (i + 1) % count;
+    const a0 = i * 2, b0 = i * 2 + 1, a1 = j * 2, b1 = j * 2 + 1;
+    indices.push(a0, b0, b1, a0, b1, a1);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
 }
 
-function railSpans(total, openings) {
-  const gaps = [];
-  for (const gap of openings) {
-    let a = ((gap.start % total) + total) % total;
-    let b = ((gap.end % total) + total) % total;
-    if (a === b) continue;
-    if (a < b) gaps.push([a, b]);
-    else { gaps.push([a, total]); if (b > 0) gaps.push([0, b]); }
-  }
-  gaps.sort((x, y) => x[0] - y[0]);
-  const merged = [];
-  for (const gap of gaps) {
-    const last = merged[merged.length - 1];
-    if (last && gap[0] <= last[1] + 0.01) last[1] = Math.max(last[1], gap[1]);
-    else merged.push([...gap]);
-  }
-  const spans = [];
-  let cursor = 0;
-  for (const [a, b] of merged) {
-    if (a - cursor > 0.5) spans.push([cursor, a]);
-    cursor = Math.max(cursor, b);
-  }
-  if (total - cursor > 0.5) spans.push([cursor, total]);
-  return spans;
-}
-
-function buildRailGeometry(curve, total, offset, side, height, thickness, openings, step = 1.1) {
+/** Continuous guardrail wall around the whole lap — sealed, zero gaps. */
+function buildRailGeometry(curve, total, offset, side, height, thickness, step = 1.1) {
+  const segments = Math.max(8, Math.round(total / step));
   const positions = [];
   const indices = [];
   const tangent = new THREE.Vector3();
   const y0 = 0.04;
-  let vertexBase = 0;
-  for (const [start, end] of railSpans(total, openings)) {
-    const length = end - start;
-    const segments = Math.max(1, Math.round(length / step));
-    for (let k = 0; k <= segments; k++) {
-      const s = start + (length * k) / segments;
-      const u = Math.min(1, Math.max(0, s / total));
-      const f = frameAt(curve, u, tangent);
-      const nx = f.nx * side, nz = f.nz * side;
-      const inner = offset - thickness * 0.5;
-      const outer = offset + thickness * 0.5;
-      const ix = f.x + nx * inner, iz = f.z + nz * inner;
-      const ox = f.x + nx * outer, oz = f.z + nz * outer;
-      const baseY = (f.y || 0) + y0;
-      const topY = (f.y || 0) + height;
-
-      positions.push(ix, baseY, iz, ix, topY, iz, ox, baseY, oz, ox, topY, oz);
-      if (k > 0) {
-        const a = vertexBase + (k - 1) * 4, b = vertexBase + k * 4;
-        indices.push(a, a + 1, b + 1, a, b + 1, b);
-        indices.push(a + 2, b + 2, b + 3, a + 2, b + 3, a + 3);
-        indices.push(a + 1, a + 3, b + 3, a + 1, b + 3, b + 1);
-      }
+  for (let k = 0; k <= segments; k++) {
+    const u = k / segments;
+    const f = frameAt(curve, u, tangent);
+    const nx = f.nx * side, nz = f.nz * side;
+    const inner = offset - thickness * 0.5;
+    const outer = offset + thickness * 0.5;
+    const ix = f.x + nx * inner, iz = f.z + nz * inner;
+    const ox = f.x + nx * outer, oz = f.z + nz * outer;
+    const baseY = (f.y || 0) + y0;
+    const topY = (f.y || 0) + height;
+    positions.push(ix, baseY, iz, ix, topY, iz, ox, baseY, oz, ox, topY, oz);
+    if (k > 0) {
+      const a = (k - 1) * 4, b = k * 4;
+      indices.push(a, a + 1, b + 1, a, b + 1, b);
+      indices.push(a + 2, b + 2, b + 3, a + 2, b + 3, a + 3);
+      indices.push(a + 1, a + 3, b + 3, a + 1, b + 3, b + 1);
     }
-    vertexBase += (segments + 1) * 4;
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -336,29 +394,19 @@ function buildRailGeometry(curve, total, offset, side, height, thickness, openin
 export function addGuardrails(scene, curve, roadWidth, materials) {
   const total = curve.getLength();
   const offset = roadWidth * 0.5 + TRACK.railGap;
-  // Continuous barriers on both sides: no stop openings/gaps, no cross gaps.
-  const rightOpenings = [];
-  const leftOpenings = [];
   const group = new THREE.Group();
   group.name = 'guardrails';
-  group.add(new THREE.Mesh(buildRailGeometry(curve, total, offset, 1, TRACK.railHeight, TRACK.railThickness, rightOpenings), materials.rail));
-  group.add(new THREE.Mesh(buildRailGeometry(curve, total, offset, -1, TRACK.railHeight, TRACK.railThickness, leftOpenings), materials.rail));
+  // Both sides sealed for the full lap: no openings, no cross-road pieces.
+  group.add(new THREE.Mesh(buildRailGeometry(curve, total, offset, 1, TRACK.railHeight, TRACK.railThickness), materials.rail));
+  group.add(new THREE.Mesh(buildRailGeometry(curve, total, offset, -1, TRACK.railHeight, TRACK.railThickness), materials.rail));
   const postPlacements = [];
   const tangent = new THREE.Vector3();
   const postSpacing = 3.2;
   const totalPosts = Math.round(total / postSpacing);
-  const inOpening = (openings, s) => openings.some((gap) => {
-    const a = ((gap.start % total) + total) % total;
-    const b = ((gap.end % total) + total) % total;
-    return a < b ? (s >= a && s <= b) : (s >= a || s <= b);
-  });
   for (let i = 0; i < totalPosts; i++) {
-    const s = (i / totalPosts) * total;
-    const u = s / total;
+    const u = i / totalPosts;
     const f = frameAt(curve, u, tangent);
     for (const side of [-1, 1]) {
-      const pointS = ((s % total) + total) % total;
-      if (inOpening(side === 1 ? rightOpenings : leftOpenings, pointS)) continue;
       postPlacements.push({
         x: f.x + f.nx * side * offset,
         y: (f.y || 0) + 0.5,
@@ -379,17 +427,21 @@ export function addTrackMesh(scene, curve, materials) {
   const group = new THREE.Group();
   group.name = 'track';
   const samples = Math.max(160, Math.round(totalLength / 1.6));
-  const roadGeom = buildRibbonGeometry(curve, -half, half, 0.02, samples);
+  const roadGeom = buildRibbonGeometry(curve, -half, half, 0.03, samples);
   const road = new THREE.Mesh(roadGeom, materials.road);
   road.receiveShadow = true;
   group.add(road);
-  const shoulder = TRACK.shoulderWidth;
-  const shoulderMat = materials.cityGround;
-  for (const [a, b] of [[-half - shoulder, -half], [half, half + shoulder]]) {
-    const verge = new THREE.Mesh(buildRibbonGeometry(curve, a, b, 0.012, Math.max(120, Math.round(totalLength / 3))), shoulderMat);
+
+  // Shoulder skirt both sides, sloped down to the carved terrain shelf.
+  const outer = half + TRACK.shoulderWidth;
+  const shoulderSamples = Math.max(120, Math.round(totalLength / 3));
+  const shoulderMat = materials.terrain ?? materials.grassOuter;
+  for (const [a, b] of [[-outer, -half], [half, outer]]) {
+    const verge = new THREE.Mesh(buildShoulderGeometry(curve, a, b, shoulderSamples), shoulderMat);
     verge.receiveShadow = true;
     group.add(verge);
   }
+
   const tangent = new THREE.Vector3();
   const edgeCount = Math.max(80, Math.round(totalLength / 2.6));
   const edgeStep = totalLength / edgeCount;
@@ -398,8 +450,8 @@ export function addTrackMesh(scene, curve, materials) {
     const f = frameAt(curve, i / edgeCount, tangent);
     const rotationY = Math.atan2(f.tx, f.tz);
     const inset = half - 0.45;
-    edgeLeft.push({ x: f.x + f.nx * inset, y: (f.y || 0) + 0.045, z: f.z + f.nz * inset, rotationY, scale: { x: 1, y: 1, z: 1.02 } });
-    edgeRight.push({ x: f.x - f.nx * inset, y: (f.y || 0) + 0.045, z: f.z - f.nz * inset, rotationY, scale: { x: 1, y: 1, z: 1.02 } });
+    edgeLeft.push({ x: f.x + f.nx * inset, y: (f.y || 0) + 0.05, z: f.z + f.nz * inset, rotationY, scale: { x: 1, y: 1, z: 1.02 } });
+    edgeRight.push({ x: f.x - f.nx * inset, y: (f.y || 0) + 0.05, z: f.z - f.nz * inset, rotationY, scale: { x: 1, y: 1, z: 1.02 } });
   }
   const edgeGeom = new THREE.BoxGeometry(0.14, 0.02, edgeStep);
   group.add(buildInstances(edgeGeom, materials.dash, edgeLeft, { name: 'edge-left' }));
@@ -409,7 +461,7 @@ export function addTrackMesh(scene, curve, materials) {
   for (let i = 0; i < dashCount; i++) {
     const u = i / dashCount;
     const f = frameAt(curve, u, tangent);
-    dashPlacements.push({ x: f.x, y: (f.y || 0) + 0.05, z: f.z, rotationY: Math.atan2(f.tx, f.tz) });
+    dashPlacements.push({ x: f.x, y: (f.y || 0) + 0.055, z: f.z, rotationY: Math.atan2(f.tx, f.tz) });
   }
   group.add(buildInstances(new THREE.BoxGeometry(0.2, 0.02, 3.0), materials.dash, dashPlacements, { name: 'dashes' }));
   const { kerbRed, kerbWhite, kerbLength } = buildKerbPlacements(curve, roadWidth);
@@ -430,12 +482,38 @@ export function addTrackMesh(scene, curve, materials) {
   const tilesA = [], tilesB = [];
   for (let i = 0; i < tiles; i++) {
     const d = -half + tileW * (i + 0.5);
-    const placement = { x: finishP.x + finishN.x * d, y: (finishF.y || 0) + 0.055, z: finishP.z + finishN.z * d, rotationY };
+    const placement = { x: finishP.x + finishN.x * d, y: (finishF.y || 0) + 0.065, z: finishP.z + finishN.z * d, rotationY };
     (i % 2 === 0 ? tilesA : tilesB).push(placement);
   }
   const tileGeom = new THREE.BoxGeometry(tileW, 0.03, 0.7);
   group.add(buildInstances(tileGeom, materials.finishLight, tilesA, { name: 'finish-light' }));
   group.add(buildInstances(tileGeom, materials.finishDark, tilesB, { name: 'finish-dark' }));
+
+  // Start/finish gantry: two posts outside the rails plus an overhead beam.
+  const postOffset = TRACK.railOffset + 1.3;
+  const postH = 6.8;
+  const postPositions = [];
+  for (const side of [-1, 1]) {
+    postPositions.push({
+      x: finishP.x + finishN.x * side * postOffset,
+      y: (finishF.y || 0) + postH * 0.5,
+      z: finishP.z + finishN.z * side * postOffset,
+      rotationY,
+    });
+  }
+  group.add(buildInstances(new THREE.BoxGeometry(0.55, postH, 0.55), materials.finishLight, postPositions, { name: 'gate-posts', castShadow: true }));
+  const beamPlacements = [];
+  for (const side of [-1, 1]) {
+    beamPlacements.push({
+      x: finishP.x + finishN.x * side * (postOffset * 0.5),
+      y: (finishF.y || 0) + postH + 0.25,
+      z: finishP.z + finishN.z * side * (postOffset * 0.5),
+      rotationY,
+    });
+  }
+  const beamGeom = new THREE.BoxGeometry(postOffset + 0.6, 0.7, 0.75);
+  group.add(buildInstances(beamGeom, materials.finishDark, beamPlacements, { name: 'gate-beam', castShadow: true }));
+
   scene.add(group);
   return {
     roadWidth,
@@ -449,11 +527,10 @@ export function addTrackMesh(scene, curve, materials) {
   };
 }
 
-/** Posts and beams for checkpoint gates along the unified circuit. */
+/** Invisible checkpoint points for timing/points along the single circuit. */
 export function addCheckpointGates(scene, materials, spec) {
   const group = new THREE.Group();
   group.name = 'checkpoint-gates';
-  // No cross barriers/beams: keep only invisible checkpoint points for timing.
   const points = [];
   const tangent = new THREE.Vector3();
   for (const fraction of spec.fractions) {
@@ -464,37 +541,6 @@ export function addCheckpointGates(scene, materials, spec) {
   return { group, points };
 }
 
-/** Terrain mounds under the elevated stretches of the circuit (mountains, dunes). */
-export function addMounds(scene, materials, lowEnd = false) {
-  const moundGeom = new THREE.SphereGeometry(1, 20, 12);
-  groupFor(materials, scene, moundGeom, [
-    // Mountain terrain mounds under the elevated ridges and switchbacks
-    { x: 80, y: -10, z: 60, sx: 280, sy: 32, sz: 200 },
-    { x: 180, y: -10, z: 360, sx: 260, sy: 34, sz: 180 },
-    { x: 250, y: -8, z: 200, sx: 200, sy: 24, sz: 140 },
-    // Desert canyon/rock mounds
-    { x: 400, y: -6, z: 680, sx: 260, sy: 22, sz: 150 },
-    { x: 460, y: -8, z: 720, sx: 200, sy: 18, sz: 120 },
-    // Desert dune mounds
-    { x: 340, y: -5, z: 350, sx: 180, sy: 14, sz: 120 },
-    { x: 380, y: -5, z: 500, sx: 160, sy: 12, sz: 100 },
-    { x: 300, y: -5, z: 450, sx: 140, sy: 10, sz: 90 },
-  ], lowEnd);
-}
-
-function groupFor(materials, scene, geom, list, dropLowEnd) {
-  const group = new THREE.Group();
-  group.name = 'mounds';
-  const items = list.map((p) => ({
-    x: p.x, y: p.y, z: p.z,
-    rotX: 0, rotY: 0, rotZ: 0,
-    scale: { x: p.sx, y: p.sy, z: p.sz },
-  }));
-  group.add(buildInstances(geom, materials.hill, items, { name: 'mound', castShadow: !dropLowEnd, receiveShadow: !dropLowEnd }));
-  scene.add(group);
-  return group;
-}
-
 export function createRacingLine(curve, count = 160, roadWidth = TRACK.trackWidth) {
   const out = [];
   const tangent = new THREE.Vector3();
@@ -503,7 +549,7 @@ export function createRacingLine(curve, count = 160, roadWidth = TRACK.trackWidt
     const p = curve.getPointAt(u);
     curve.getTangentAt(u, tangent);
     const nx = -tangent.z, nz = tangent.x;
-    const offset = Math.sin(u * Math.PI * 4) * roadWidth * 0.06;
+    const offset = Math.sin(u * Math.PI * 6) * roadWidth * 0.06;
     out.push(new THREE.Vector3(p.x + nx * offset, p.y || 0, p.z + nz * offset));
   }
   return out;

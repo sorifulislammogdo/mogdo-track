@@ -31,17 +31,18 @@ not part of this release and are planned for v1.0+.
 ## Features
 
 - **Three worlds:** *City Circuit* (a street race through a procedurally built town), *Country Track* (open circuit with woods and rolling hills) and ***Free Roam*** — the whole city with no track at all, building collision and a trip computer
-- **Three play styles:** *Free drive* (roam or race laps), ***Stop-to-stop bus*** (a six-stop route with passengers, fare in ৳, damage and a trip summary) and ***Chase / Weaving Rush*** (dense four-lane traffic, near-miss bonuses, boost and shield pickups, and an opening 1-star police chase)
+- **Three play styles:** *Free drive* (roam or race laps), ***Stop-to-stop bus*** (a six-stop route with passengers, fare in ৳, damage and a trip summary) and ***Chase / Weaving Rush*** (dense four-lane traffic, near-miss bonuses, boost and shield pickups)
 - **16 playable vehicles** from the Kenney Car Kit, including two bus / coach presets with their own physics, plus a separate seat count for the route
 - **Vehicle physics** with Ackermann steering, slip-angle drift, a grip limit, load transfer and suspension
 - **AI traffic** with own models, lane following, lane changes around slower cars, guardrail containment and a lap counter per rival. Density is low / medium / high (5 / 7 / 8 active rivals). Two speed tiers: **cruise traffic** in Free Roam and the bus route, and **competitive race rivals** on the circuits, still slower than the player's cars so overtaking has clear headroom
 - **Lap timing** including sector checkpoints, track-limit detection, a stored best-time table and a **ghost** of your fastest lap
-- **Coins and points:** coin arcs along the racing line, the hill branch and the mountain loop (72 coins, 23 on low-end devices) with sound, pickup flash, a **×1–×5 combo** counter and respawn. Points: **+5** per coin (times combo), **+100** per valid lap, **+200** bonus for a lap finished in first place, **+25** per checkpoint gate, **+15** per near miss, **+150** for evading the police. Score is saved in `mogdotrack.score.v1` and shown in a compact HUD counter and the Settings records list
+- **Coins and points:** coin arcs along the racing line, the hill branch and the mountain loop (72 coins, 23 on low-end devices) with sound, pickup flash, a **×1–×5 combo** counter and respawn. Points: **+5** per coin (times combo), **+100** per valid lap, **+200** bonus for a lap finished in first place, **+25** per checkpoint gate, and **+15** per near miss. Score is saved in `mogdotrack.score.v1` and shown in a compact HUD counter and the Settings records list
 - **Obstacles** (cones, crates, debris) that fly off and cost you momentum when you clip them
-- **Wide city-corridor circuit** (639 m lap, about 200 × 170 m): 15 m road, gentle sweeping bends, continuous guardrails with six bus-stop openings and lay-bys, smooth wall sliding (no bounce) and a quick Unstuck (`U` / HUD / touch button)
-- **Open city sectors:** four-lane avenues (16 m, two street rows wide) divide the interior and surrounding grid into named sectors — commercial blocks, residential blocks, plazas and parks — with bus lay-bys, lamp-post straights, kiosks and cone props. Four **avenue gates** open both sides of the main loop guardrail so the city can be explored; buildings stop the car instead of an invisible wall
-- **Outward branch roads:** a **230 m elevated hill branch** (east) and a new **outer mountain loop** (south, about 16 m climb) leave the main loop into wide scenic curves, each with continuous guardrails, pillars, hill mounds, **checkpoint gates** and coin arcs. The main loop and all six bus stops stay intact
-- **Wanted / police chase:** speeding (over 85 km/h), collisions and hit-and-run raise a 1–3 star alert. One or two police cruisers (one on low-end) spawn with flashing red / blue roof beacons and a siren, chase the player around the circuit or into the city, and are shown as blue dots on the minimap. Escape by staying calm and far from them: the HUD shows the star level and the escape countdown; points are awarded for evading. A cruiser holding a stopped player busts the player and resets the car to the road
+- **One continuous marathon circuit** (about 3.9 km closed lap): a single convex stadium-shaped loop with four wide sweeping corners (≈190 m radius) and long straights — no cross-roads, no shortcuts, no overlapping lanes. 15 m road, continuous sealed guardrails on both sides, smooth wall sliding/scraping, and a quick Unstuck (`U` / HUD / touch button)
+- **Four connected zones on one loop:** the race starts and finishes in the **City** (start/finish gantry, buildings, streetlights, urban venues), climbs into the **Mountain** (ridge road carved well above the terrain, instanced trees and rocks), follows the **River/Coast** (water on the shore side, barrier posts, embankment) and crosses the **Desert** (dunes, rocks, roadside markers) before merging back into the City finish straight
+- **Carved terrain from the road:** the terrain height field is generated from the circuit. Under the road and shoulder it is cut down by the zone clearance (0.4 m city, 1.8 m mountain, 1.2 m river, 0.8 m desert), so no hill, dirt or grass can poke through the asphalt
+- **Open city sectors:** four-lane avenues (16 m, two street rows wide) divide the city-zone grid into named sectors — commercial blocks, residential blocks, plazas and parks — with lamp-post straights, kiosks and cone props
+- **Racers and traffic only:** the city, circuit, leaderboard and rival list contain only rival racers and traffic — no pursuit cars, alert stars or chase timers.
 - **Weaving Rush pickups:** boost (cyan octahedron, +28 % top speed for 6 s) and shield (green ring, absorbs one wall, prop or route hit) placed along the circuit and the branch roads in Chase / Weaving Rush
 - **Stable handling:** speed-sensitive steering capped by available grip (no instant spin-out at speed), firmer braking, and strict continuous rail containment for both the player and AI (the car slides along the rail and is never pushed outside the track)
 - **Guardrails and building collision**, minimap with route stops and a waypoint arrow, live tuning panel
@@ -110,7 +111,7 @@ machines, or set by hand) trades detail for stable frame pacing:
 - DPR capped at **1.25** (high quality uses 2); adaptive DPR steps it down (0.2 at a time,
   to 0.85 on low-end / 1.0 on desktop) when the average frame rate stays under 30 fps
 - shadows off, basic shadow map on desktop low-end
-- traffic limited to **5 rivals**, **one** police cruiser
+- traffic limited to **5 rivals** on low-end devices
 - city grid built at **72 %** extent, **23 coins** instead of 72, no shader-error checks
 - weather capped at 90 dust particles and 240 rain streaks (200 / 650 normally)
 - smaller WebGL buffers and no exhaust particles on AI cars
@@ -244,15 +245,14 @@ src/
 │   ├── aiRivalsController.js   Rival driver, lanes, levels, lap counting, race/cruise/weave tiers
 │   ├── coins.js                Coin arcs, pickups and persistent score storage
 │   ├── checkpoints.js          Checkpoint gate tracker for the branch roads
-│   ├── wantedSystem.js         Speeding / collision / hit-and-run rules, stars, escape and bust timers
-│   ├── policeController.js     Police cruisers: pursuit, rail containment, beacons
 │   ├── weaveSystem.js          Near-miss detection for Weaving Rush
 │   ├── lapController.js        Lap times, checkpoints, ghost sampling
 │   └── …                       Camera, loop, renderer, audio, tuning, minimap
 ├── scene/
 │   ├── createScene.js          Assembles the world per game mode
 │   ├── city.js                 City grid, avenues, districts, lay-bys, props, auto-tiling, collision
-│   ├── track.js                Road surface, kerbs, guardrails, avenue gates, hill + mountain branches, checkpoint gates
+│   ├── track.js                Single stadium circuit: road, kerbs, start/finish gantry, sealed guardrails, checkpoints
+│   ├── terrain.js              Terrain height field generated from the road (carved shelf, mountains, dunes, river basin)
 │   ├── coinField.js            Instanced coin rendering
 │   ├── pickupField.js          Instanced boost / shield pickup rendering
 │   ├── materials.js            Shared materials
@@ -276,20 +276,16 @@ from `Previews/<id>.png` automatically:
 **Handling** — tweak it live with `T` and save a preset, or change the starting values
 in [`src/config/vehicleConfig.js`](src/config/vehicleConfig.js).
 
-**Track** — the circuit is a large city-corridor loop (about 200 × 170 m, 15 m wide,
-four wide sweeping bends) plus the elevated hill branch (`HILL`, `createHillRoadSpec`)
-and the outer mountain loop (`OUTER`, `createOuterRoadSpec`). Its control points and
-widths live in `CONTROL_POINTS`, `TRACK`, `HILL` and `OUTER` in
-[`src/scene/track.js`](src/scene/track.js). Guardrails are continuous wall ribbons with
-a clean opening at each bus stop, at both branch junctions and at the four avenue
-gates (`AVENUE_GATES`).
+**Track** — the circuit is one rounded-rectangle (stadium) loop, about 3.9 km long and
+15 m wide, with 190 m corners. Its loop size, elevation profile and zone ranges live in
+`LOOP`, `ELEVATION_KEYS` and `ZONE_FRACTIONS` in [`src/scene/track.js`](src/scene/track.js).
+Guardrails are sealed continuous wall ribbons on both sides for the whole lap. Run
+`node scripts/verify-track.mjs` to check loop length, overlap, corner radius, grades and
+road-to-terrain clearance.
 
 **Scoring** — coin, lap, win, checkpoint, near-miss and evade point values live at the
 top of [`src/core/coins.js`](src/core/coins.js). Rival speed tiers and lanes live in
 `SPEED_TIERS` in [`src/core/aiRivalsController.js`](src/core/aiRivalsController.js).
-Wanted rules and timers live in `WANTED_RULES` in
-[`src/core/wantedSystem.js`](src/core/wantedSystem.js).
-
 **City** — block size, street spacing, avenue width, green ratio and extent live in
 `CITY_LAYOUT` (City Circuit) and `FREEROAM_LAYOUT` (Free Roam) in
 [`src/config/cityCatalog.js`](src/config/cityCatalog.js). District rules (`commercial`,

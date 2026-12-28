@@ -8,10 +8,10 @@ import { addCity } from './city.js';
 import { FREEROAM_LAYOUT, TILE } from '../config/cityCatalog.js';
 import { addStreetLights, createPointLightPool } from './lights.js';
 import { createSceneMaterials } from './materials.js';
-import { TRACK, addCheckpointGates, addGuardrails, addMounds, addTrackMesh, createTrackCurve, sampleCenterline, createRacingLine } from './track.js';
-import { STOP_FRACTIONS } from '../core/routeController.js';
+import { TRACK, addCheckpointGates, addGuardrails, addTrackMesh, createTrackCurve, sampleCenterline, createRacingLine } from './track.js';
 import { addWeatherEffects } from './weather.js';
 import { disposeObject3D } from '../core/disposal.js';
+import { addMarathonTerrain } from './terrain.js';
 import { addMountainProps, addRiverProps, addDesertProps } from './zoneProps.js';
 
 export const LIGHTING_PRESETS = ['day', 'evening', 'night', 'loadshedding'];
@@ -333,15 +333,17 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
     };
   }
 
-  addGroundAndTerrain(scene, materials, { city: true });
   const curve = createTrackCurve();
+  // Terrain is generated from the circuit: a carved shelf under every road section+
+  // shoulder, then slopes up/down to mountains, dunes and the river basin. The road
+  // deck is always above the terrain beneath it.
+  const terrain = addMarathonTerrain(scene, curve, materials, lowEnd);
   const mainRoad = addTrackMesh(scene, curve, materials);
   addGuardrails(scene, curve, mainRoad.roadWidth, materials);
-  addMounds(scene, materials, lowEnd);
   const totalLength = curve.getLength();
-  addMountainProps(scene, curve, materials, totalLength, lowEnd);
-  addRiverProps(scene, curve, materials, totalLength, lowEnd);
-  addDesertProps(scene, curve, materials, totalLength, lowEnd);
+  addMountainProps(scene, curve, materials, totalLength, terrain, lowEnd);
+  addRiverProps(scene, curve, materials, totalLength, terrain, lowEnd);
+  addDesertProps(scene, curve, materials, totalLength, terrain, lowEnd);
 
   // Checkpoint gates evenly along the unified circuit (10 gates, every ~245 m).
   const CHECKPOINT_FRACTIONS = [
@@ -356,7 +358,7 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
 
   // Street lights along the circuit (scales with length).
   const streetLightCount = lowEnd ? 70 : 140;
-  const streetLights = addStreetLights(scene, curve, mainRoad.roadWidth, materials, streetLightCount);
+  const streetLights = addStreetLights(scene, curve, mainRoad.roadWidth, materials, streetLightCount, terrain.surfaceAt);
 
   const centerPath = createTrackPath(sampleCenterline(curve, 256));
   const racingWaypoints = createRacingLine(curve, 160, mainRoad.roadWidth);
@@ -368,7 +370,7 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
   if (isCity) {
     const city = await addCity(scene, centerPath, {
       ...(lowEnd ? { lowEnd: true } : {}),
-      clearPaths: [{ path: centerPath, clear: 22 }],
+      clearPaths: [{ path: centerPath, clear: 30 }],
     });
     cityStats = city.stats;
     cityCollider = city.collider;
@@ -379,7 +381,8 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
   const startPose = spawnPose(curve, TRACK.startU, 0);
   const playerEntry = findPlayableCar(carId);
   const car = await Vehicle.create(new THREE.Vector3(startPose.x, startPose.y, startPose.z), carConfigOverride(findPlayableCar(carId)));
-  car.resetTo(startPose.x, startPose.y, startPose.heading);
+  car.resetTo(startPose.x, startPose.z, startPose.heading);
+  car.group.position.y = startPose.y;
   scene.add(car.group);
   camera.position.set(
     startPose.x - Math.sin(startPose.heading) * 9,
@@ -403,7 +406,8 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
       const u = (TRACK.startU * totalLength - rowOffset) / totalLength;
       const pose = spawnPose(curve, ((u % 1) + 1) % 1, laneOffsets[i % laneOffsets.length]);
       const rival = await Vehicle.create(new THREE.Vector3(pose.x, pose.y, pose.z), carConfigOverride(findPlayableCar(entry.id), { lights: { realtime: false }, effects: { exhaustParticles: 0 } }));
-      rival.resetTo(pose.x, pose.y, pose.heading);
+      rival.resetTo(pose.x, pose.z, pose.heading);
+      rival.group.position.y = pose.y;
       rival.pace = entry.pace;
       rival.basePace = entry.pace;
       rival.baseMaxSpeed = rival.maxSpeed;
@@ -442,7 +446,7 @@ export async function createScene({ carId = 'sedan', rivalCount = 8, scenario = 
 
   return {
     scene, camera, car, rivals, scenario, freeRoam: false,
-    cityStats, cityCollider, cityCells,
+    cityStats, cityCollider, cityCells, terrain,
     curve, centerPath, racingPath, racingWaypoints,
     hillWaypoints: null, outerWaypoints: null,
     checkpointPoints: checkpointGates.points,

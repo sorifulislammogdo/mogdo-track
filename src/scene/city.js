@@ -92,7 +92,9 @@ export async function addCity(scene, centerPath, options = {}) {
   const clearPaths = options.clearPaths ?? [];
   const layout = { ...CITY_LAYOUT, ...options };
   // Low-memory devices: keep the streets, drop the far blocks that cost instances.
-  if (options.lowEnd) {
+  // Race layouts already limit cells by distance from the city-zone road, so their
+  // grid bounds must stay full size.
+  if (options.lowEnd && !layout.cityRanges) {
     layout.radiusX = Math.round(layout.radiusX * 0.72);
     layout.radiusZ = Math.round(layout.radiusZ * 0.72);
   } else if (options.expand) {
@@ -185,6 +187,19 @@ export async function addCity(scene, centerPath, options = {}) {
         const near = centerPath.nearest(x, z, -1);
         distance = near.distance;
         if (distance < layout.trackClear) continue; // racing surface
+
+        // Race mode: build the city ONLY beside the city-zone part of the circuit,
+        // and only within a band around it. Mountain, river and desert stay open.
+        if (layout.cityRanges?.length) {
+          const u = near.s / centerPath.totalLength;
+          const inCity = layout.cityRanges.some(([a, b]) => (a <= b ? (u >= a && u <= b) : (u >= a || u <= b)));
+          if (!inCity) continue;
+          if (layout.cityMaxDistance && distance > layout.cityMaxDistance) continue;
+          if (distance > layout.cityFalloffStart) {
+            const fade = (distance - layout.cityFalloffStart) / 30;
+            if (hash2(gx + 101, gz - 57) < fade) continue;
+          }
+        }
 
         // Inside the oval? Compare the radius of the point and of its centre-line hit
         // against the track centroid — exact enough for a star-shaped circuit.
@@ -287,7 +302,9 @@ export async function addCity(scene, centerPath, options = {}) {
     const probe = { x: 0, z: 0, s: 0 };
     const before = { x: 0, z: 0, s: 0 };
     const after = { x: 0, z: 0, s: 0 };
-    const landmarkFractions = [0.10, 0.24, 0.38, 0.55, 0.70, 0.86];
+    const landmarkFractions = layout.cityRanges?.length
+      ? [0.02, 0.09, 0.16, 0.215, 0.90, 0.96]
+      : [0.10, 0.24, 0.38, 0.55, 0.70, 0.86];
     const landmarkKinds = ['fountain', 'plaza', 'park', 'fountain', 'plaza', 'park'];
     for (let i = 0; i < landmarkFractions.length; i++) {
       const s = landmarkFractions[i] * total;

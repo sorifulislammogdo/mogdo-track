@@ -105,15 +105,20 @@ export const FREEROAM_LAYOUT = {
 };
 
 export const CITY_LAYOUT = {
-  /** Half-extent of the built-up area in metres, measured from the track centre. */
-  radiusX: 216,
-  radiusZ: 180,
-  /** Centre of the city grid (matches the track centre). */
-  centerZ: 10,
-  /** Nothing at all within this distance of the centre line (road half 7.5 + rail + tile). */
-  trackClear: 16,
+  /** Half-extent of the grid search area around the marathon loop. */
+  radiusX: 760,
+  radiusZ: 600,
+  /** Centre of the city grid. */
+  centerZ: 30,
+  /** Nothing at all within this distance of the centre line (shoulder ends at 17, tile half-diagonal 5.66). */
+  trackClear: 23,
   /** Pavement ring between `trackClear` and here; blocks start beyond it. */
-  sidewalk: 23,
+  sidewalk: 30,
+  /** City tiles exist ONLY along these arc-fraction ranges (the City zone + City return). */
+  cityRanges: [[0.88, 1.0], [0.0, 0.24]],
+  /** No city tiles further than this from the city-zone centre line, thinned from cityFalloffStart. */
+  cityMaxDistance: 128,
+  cityFalloffStart: 72,
   /** Every n-th grid line is a street. A value of 4 gives 3x3-cell blocks. */
   streetEvery: 4,
   /** Staggered secondary grid for branching side streets. */

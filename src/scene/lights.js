@@ -69,7 +69,7 @@ export function createPointLightPool(scene, positions, options = {}) {
   return { setEnabled, isEnabled: () => enabled, update, lights };
 }
 
-export function addStreetLights(scene, curve, roadWidth, materials, count = 16) {
+export function addStreetLights(scene, curve, roadWidth, materials, count = 16, groundYAt = null) {
   const group = new THREE.Group();
   group.name = 'street-lights';
 
@@ -85,9 +85,11 @@ export function addStreetLights(scene, curve, roadWidth, materials, count = 16) 
     const nx = -tangent.z;
     const nz = tangent.x;
     const side = i % 2 === 0 ? 1 : -1;
-    const x = p.x + nx * side * (roadWidth * 0.9);
-    const z = p.z + nz * side * (roadWidth * 0.9);
-    const y = (p.y || 0) + 1.7;
+    const x = p.x + nx * side * (roadWidth * 0.5 + 1.7);
+    const z = p.z + nz * side * (roadWidth * 0.5 + 1.7);
+    // Stand the pole on the actual shoulder surface, not at a fixed road height.
+    const baseY = groundYAt ? groundYAt(x, z) : (p.y || 0);
+    const y = baseY + 1.7;
 
     polePlacements.push({ x, y, z });
     bulbPlacements.push({ x, y: y + 1.75, z });

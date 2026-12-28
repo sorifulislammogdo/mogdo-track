@@ -1,6 +1,5 @@
 import { createResult } from './trackPath.js';
 import { TRACK } from '../scene/track.js';
-import { STOP_FRACTIONS } from './routeController.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -49,17 +48,20 @@ export function createPathContainment(path, corridor, options = {}) {
     const cosH = Math.cos(car.heading);
     const normalDot = Math.abs(sinH * nx + cosH * nz);
     const absSpeed = Math.abs(car.speed);
+    const nd2 = normalDot * normalDot;
 
-    const keep = Math.max(0, 1 - normalDot * normalDot);
-    const scrub = 0.985;
-    const loss = normalDot * normalDot * 0.35;
-    car.speed *= keep * scrub * (1 - loss);
+    // Smooth wall slide: steer the nose along the wall quickly and only scrub a
+    // little speed per contact frame. A grazing hit barely slows the car; a
+    // head-on hit loses more, but never locks to a dead stop.
+    const scrape = 1 - (0.0015 + nd2 * 0.22);
+    car.speed *= scrape;
 
     const along = sinH * near.tangentX + cosH * near.tangentZ;
     const dir = along >= 0 ? 1 : -1;
     const tangentHeading = Math.atan2(near.tangentX * dir, near.tangentZ * dir);
-    const blend = Math.min(0.35, 0.12 + normalDot * 0.3);
+    const blend = Math.min(0.6, 0.3 + normalDot * 0.4);
     car.heading += shortestAngle(car.heading, tangentHeading) * blend;
+    car.slipAngle = (car.slipAngle || 0) * (1 - 0.5 * normalDot);
 
     return { normalDot, absSpeed, y: near.y };
   }
@@ -88,29 +90,10 @@ export function createCollisionSystem(car, {
   const carRadius = () => car.collisionRadius * 0.62;
   const radiusHalf = () => bodyHalfWidth(car);
 
-  function bayExtra(nearest) {
-    if (!usesRails || !path) return 0;
-    const pos = car.group.position;
-    const rightness = (pos.x - nearest.x) * -nearest.tangentZ + (pos.z - nearest.z) * nearest.tangentX;
-    if (rightness <= 0) return 0;
-    const total = path.totalLength;
-    const s = nearest.s;
-    let extra = 0;
-    for (const u of STOP_FRACTIONS) {
-      const stopS = u * total;
-      let ds = Math.abs(s - stopS);
-      if (ds > total * 0.5) ds = total - ds;
-      const halfWindow = TRACK.stopOpeningHalf;
-      if (ds >= halfWindow) continue;
-      const t = Math.min(1, Math.max(0, (halfWindow - ds) / 2));
-      const smooth = t * t * (3 - 2 * t);
-      extra = Math.max(extra, TRACK.stopBayDepth * smooth);
-    }
-    return extra;
-  }
-
+  // Guardrails are sealed for the whole lap, so the corridor limit is uniform
+  // (no stop bays and no openings where the car could slip off-track).
   const mainContainment = path
-    ? createPathContainment(path, corridor, { bayExtra: usesRails ? bayExtra : null })
+    ? createPathContainment(path, corridor)
     : null;
 
   const wallCooldown = { remaining: 0 };

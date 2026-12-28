@@ -162,7 +162,7 @@ async function main() {
       roadWidth: freeRoam ? 6.5 : world.roadWidth,
       car,
       capacity: seatCountFor(carId),
-      markerOffset: freeRoam ? 2.6 : world.roadWidth * 0.5 + 1.6,
+      markerOffset: freeRoam ? 2.6 : Math.max(3, world.roadWidth * 0.5 - 1.8),
       onEvent: handleRouteEvent,
     })
     : null;
@@ -197,6 +197,8 @@ async function main() {
   let adaptTime = 0;
   let adaptFrames = 0;
   let runTime = 0;
+  /** True after the city finish line ends the marathon race (physics paused until Restart/close). */
+  let raceEnded = false;
 
   const touch = createTouchControls(dom.touch, {
     onHorn: triggerHorn,
@@ -416,7 +418,10 @@ async function main() {
   }
 
   function replayTrip() {
+    raceEnded = false;
+    const spawnY = world.startPose ? world.startPose.y : 0;
     car.resetTo(startPose.x, startPose.z, startPose.heading);
+    car.group.position.y = spawnY;
     if (boostBaseMax) { car.maxSpeed = boostBaseMax; boostBaseMax = 0; }
     boostTime = 0;
     shieldActive = false;
@@ -467,6 +472,11 @@ async function main() {
     maxSubSteps: 5,
 
     onUpdate(dt) {
+      // Race finished at the city finish line: freeze physics until Restart or close.
+      if (raceEnded) {
+        lastControlKeys = pressedKeys;
+        return;
+      }
       const now = performance.now();
       if (combo > 0 && now - lastCoinAt > 2600) combo = 0;
 
@@ -598,17 +608,28 @@ async function main() {
           ghost?.registerLapEvent(event);
           announceLap(event);
           if (event.type === 'lap-finished' && marathon) {
+            // Crossing the city finish line after the full marathon loop ENDS the race.
             marathon.onLapFinish(event.valid, event.time);
             const stats = marathon.getStats();
+            raceEnded = true;
+            car.speed = 0;
             touch.hide();
             summary.show({
               isMarathon: true,
               isRoute: false,
+              valid: event.valid,
               time: event.time,
+              distance: world.centerPath?.totalLength || 0,
               rank: stats.playerPosition || 1,
               stars: stats.lastLapStars || 0,
               trophies: stats.trophies || [],
-            }, { onClose: () => touch.show() });
+            }, {
+              onClose: () => {
+                // Closed without restarting: let the player drive on for another lap.
+                raceEnded = false;
+                touch.show();
+              },
+            });
           }
         }
       }
